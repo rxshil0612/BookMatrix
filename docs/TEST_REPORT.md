@@ -20,7 +20,7 @@ The browser suite covered customer and admin workflows, manual seat selection, p
 
 Local results are available in `target/surefire-reports/`, `e2e/test-results/results.json`, and `e2e/playwright-report/index.html`.
 
-## Update: 2026-12-12 (Windows setup and CE4 interface refinement)
+## Windows setup and interface improvements on 12 December 2026
 
 On Windows with JDK 26, MySQL 8.0.46 and Google Chrome, `mvn test` passed **147 / 147 tests** with no failures, errors or skips. The full `npx playwright test` run passed **26 / 26 browser tests**. These runs used the local `bookmatrix_test` database and the development database with 14 imported sample events. The browser suite included the new booking cancellation deadline and searchable Java Lab checks. Reports are generated in `target/surefire-reports/` and `e2e/test-results/results.json` (both local build output).
 

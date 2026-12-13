@@ -1,4 +1,4 @@
-# BookMatrix CE4 demonstration
+# BookMatrix demonstration
 
 **Programming in Java · 25CSE0202 · 14–18 December 2026 · 25 marks**
 
@@ -44,7 +44,7 @@ All Java paths below start at `src/main/java/com/bookmatrix/`.
 
 ## What the team must complete
 
-| CE4 component | Marks | Evidence to prepare |
+| Assessment area | Marks | Evidence to prepare |
 |---|---:|---|
 | Functionality and integration | 7 | Perform the full customer and administrator journey above. |
 | Reliability, testing and code quality | 4 | Show the current test result, a rejected input and how a failure is handled. |

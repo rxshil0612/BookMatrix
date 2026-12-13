@@ -1,7 +1,7 @@
 # Project Synopsis — BookMatrix
 
 **Title:** BookMatrix: An Event Discovery and Ticket Booking Platform
-**Course:** Programming in Java (CE4 project milestone, 25CSE0202)
+**Course:** Programming in Java (25CSE0202)
 **Technology:** Java, Spring Boot, JDBC, MySQL, HTML/CSS/JavaScript
 
 ## 1. Introduction
