@@ -2,24 +2,20 @@
 
 ## 1. Overview
 
-BookMatrix is a single Spring Boot application (a **monolith**). It serves the static website and a JSON REST API from one process. MySQL is the only external dependency. Microservices, Docker and message queues would add complexity without benefit at this scale.
+BookMatrix runs as a single Spring Boot application. Embedded Tomcat serves both the static website and the JSON API. The browser sends the session cookie with requests and includes a CSRF token for changes.
 
+```mermaid
+flowchart TD
+    A[Browser] -->|HTML and JavaScript| B[Spring Boot]
+    A -->|JSON requests| C[API interceptors]
+    B --> D[Static resources]
+    C --> E[REST controllers]
+    E --> F[Services and validation]
+    F --> G[Data access objects]
+    G -->|JDBC via HikariCP| H[(MySQL)]
 ```
- Browser (HTML + CSS + JS modules)
-      │  fetch() JSON, session cookie BMSESSION, X-CSRF-Token header
-      ▼
- ┌──────────────────────────── Spring Boot (embedded Tomcat) ─────────────────────────────┐
- │ Interceptors: CsrfInterceptor → DatabaseReadyInterceptor → AuthInterceptor              │
- │               PageAccessInterceptor (protects /admin/*, /bookings.html, /profile.html)  │
- │ Controllers  (controller/, controller/admin/)  – HTTP in/out, no business logic          │
- │ Services     (service/, fileio/)               – rules, validation, transactions         │
- │ DAOs         (dao/)                            – hand-written SQL with PreparedStatement  │
- │ Database     (db/Database)                     – opens connections, commit/rollback       │
- └───────────────────────────────────────────────┬────────────────────────────────────────┘
-                                                 │ JDBC (MySQL Connector/J, HikariCP pool)
-                                                 ▼
-                                              MySQL 8
-```
+
+[WebConfig](../src/main/java/com/bookmatrix/config/WebConfig.java) registers the API checks in order. They verify the CSRF token, ensure the database is ready and check the current user's permissions. A separate page interceptor protects member and admin pages.
 
 ## 2. Key decisions
 
@@ -32,19 +28,19 @@ BookMatrix is a single Spring Boot application (a **monolith**). It serves the s
 | **Framework-free frontend** | Plain HTML/CSS/ES modules: no build step, nothing to install, and easy to explain. A tagged-template helper `html\`...\`` escapes every value to prevent XSS. |
 | **Two seating types: GENERAL and RESERVED** | General-admission events sell "N tickets". Reserved events have a seat map (rows A–Z × up to 30 seats) stored in `event_seats`; a seat is claimed with `UPDATE … SET booking_id = ? WHERE booking_id IS NULL`, so it can belong to only one booking. Arrays are also demonstrated by `SeatMap` (a 2-D array) in the demo module. |
 | **Demo payment gateway behind an interface** | `PaymentGateway` is an interface; `DemoPaymentGateway` simulates a bank (test cards, declines, UPI). Paid bookings are held as `PENDING_PAYMENT` for 10 minutes and released automatically if unpaid. A real provider (Razorpay/Stripe) could replace the demo class without touching the booking code. |
-| **Derived event status** | Only `SCHEDULED` / `CANCELLED` are stored. "Upcoming / Sold out / Live / Completed" are calculated from dates and inventory, so the data can never contradict itself. |
+| **Event lifecycle** | MySQL stores `DRAFT`, `SCHEDULED` or `CANCELLED`. Drafts stay private until an administrator publishes them. The display status also accounts for archiving, event dates and remaining inventory. |
 | **Soft delete (archive)** for events with bookings | Booking history must survive. Events without any booking are really deleted. |
 | **Deactivate, not delete**, users with bookings | Same reason: bookings must keep a valid `user_id`. |
 
 ## 3. Request lifecycle (example: booking tickets)
 
-1. `event.js` sends `POST /api/bookings {eventId, quantity, requestKey}` with the `X-CSRF-Token` header.
+1. `event.js` sends `POST /api/bookings` with the event ID, a request key and either a quantity or selected seats. The `X-CSRF-Token` header accompanies the request.
 2. `CsrfInterceptor` compares the header with the token in the session → 403 if it is wrong.
 3. `DatabaseReadyInterceptor` makes sure the schema exists → 503 if MySQL is down.
 4. `AuthInterceptor` loads the user from MySQL → 401 if not logged in or deactivated.
 5. `BookingController.book()` calls `BookingService.book()`.
 6. `BookingService` validates the input, then **in one transaction**:
-   `SELECT … FOR UPDATE` (lock the event row) → check for a duplicate `requestKey` → check the business rules → atomic `UPDATE events SET tickets_sold = tickets_sold + ? WHERE … AND tickets_sold + ? <= capacity` → `INSERT INTO bookings` → `INSERT INTO audit_log` → `commit()`. Any exception → `rollback()`.
+   `SELECT … FOR UPDATE` (lock the event row) → check for a duplicate `requestKey` → check the business rules → atomic `UPDATE events SET tickets_sold = tickets_sold + ? WHERE … AND tickets_sold + ? <= capacity` → `INSERT INTO bookings` → claim the selected seats with `booking_id IS NULL` for reserved seating → `INSERT INTO audit_log` → `commit()`. Any exception → `rollback()`.
 7. `GlobalExceptionHandler` turns any exception into `{success:false, error:{code, message, fields}}` with the right HTTP status.
 
 ## 4. Security model
@@ -78,4 +74,4 @@ Status codes: 400 validation or malformed input, 401 not logged in or session ex
 - `static/*.html`: one small HTML shell per page.
 - `js/core.js`: API client (CSRF, timeouts, retry on expired token, redirect on 401), safe HTML templating, layout (header/footer), toasts, an accessible `<dialog>` confirmation, form helpers (`handleForm`, `withBusy` to block double submits), formatters, shared renderers (event rows, posters, pagination).
 - `js/pages/*.js`: public and member pages. `js/admin/*.js`: admin pages (`shell.js` draws the sidebar).
-- `css/app.css`: the whole design system (paper/ink palette, one accent, serif display type).
+- [Shared styles](../src/main/resources/static/css/app.css) define the light and dark themes, responsive layout, DM Sans body text and Plus Jakarta Sans headings. [Settings styles](../src/main/resources/static/css/settings.css) cover the preferences page.
