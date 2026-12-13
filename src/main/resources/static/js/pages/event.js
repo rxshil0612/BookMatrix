@@ -1,10 +1,14 @@
 import { $, html, api, param, renderLayout, poster, wireImages, formatDate, formatTime, formatMoney, formatPrice,
   formatDateTime, badge, errorState, emptyState, toast, withBusy, newRequestKey, plural, ApiError,
-  relativeDay, downloadCalendarFile, directionsUrl, copyText } from '../core.js?v=2026112505';
+  relativeDay, downloadCalendarFile, directionsUrl, copyText, wishlistButton, icon } from '../core.js?v=2026112505';
 
-const user = await renderLayout({ active: 'events' });
+import { renderWaiting, renderReviews } from './participation.js';
+
 const root = $('#event-root');
+const preview = root.hasAttribute('data-draft-preview');
+const user = await renderLayout({ active: preview ? 'admin' : 'events', requireLogin: preview });
 const id = Number(param('id'));
+const eventPath = preview ? `/api/admin/events/${id}` : `/api/events/${id}`;
 let event = null;
 let quantity = 1;
 let requestKey = newRequestKey();   // one key per booking attempt: retries cannot double-book
@@ -15,8 +19,12 @@ async function load() {
     return;
   }
   try {
-    event = (await api(`/api/events/${id}`)).data;
-    document.title = `${event.title} — BookMatrix`;
+    event = (await api(eventPath)).data;
+    if (preview && event.status !== 'DRAFT') {
+      location.replace(`/admin/event.html?id=${id}`);
+      return;
+    }
+    document.title = `${event.title}${preview ? ' · Draft preview' : ''} — BookMatrix`;
     render();
   } catch (err) {
     root.innerHTML = err.status === 404
@@ -30,42 +38,55 @@ function render() {
   const e = event;
   const pct = Math.round(100 * e.ticketsSold / e.capacity);
   root.innerHTML = html`
-    <nav class="small muted" style="padding-top:20px" aria-label="Breadcrumb"><a href="/events.html">Events</a> / ${e.categoryName}</nav>
-    <div class="event-hero ${e.seatingType === 'RESERVED' && e.bookable && user ? 'seated' : ''}">
+    ${preview ? html`<div class="alert alert-info spread" style="margin-top:20px">
+      <div><strong>Draft preview</strong><p class="small" style="margin:2px 0 0">Only admins can see this page until the event is published.</p></div>
+      <a class="btn btn-secondary btn-sm" href="/admin/event.html?id=${id}">Back to draft</a>
+    </div>` : html`<nav class="small muted" style="padding-top:20px" aria-label="Breadcrumb"><a href="/events.html">Events</a> / ${e.categoryName}</nav>`}
+    <div class="event-hero ${e.seatingType === 'RESERVED' && (preview || (e.bookable && user)) ? 'seated' : ''}">
       <article>
         ${poster(e)}
         <div class="row" style="margin-top:20px">${badge(e.displayStatus, e.displayStatusLabel)}<span class="muted small">${e.categoryName}</span></div>
         <h1 style="margin-top:8px">${e.title}</h1>
         <dl class="facts">
-          <div><dt>Date</dt><dd>${formatDate(e.startsAt)}${relativeDay(e.startsAt) && e.displayStatus !== 'COMPLETED' ? html` <span class="soon">${relativeDay(e.startsAt)}</span>` : ''}</dd></div>
-          <div><dt>Time</dt><dd>${formatTime(e.startsAt)} – ${formatTime(e.endsAt)}</dd></div>
-          <div><dt>Venue</dt><dd>${e.venueName}</dd></div>
-          <div><dt>City</dt><dd>${e.city}</dd></div>
+          <div><dt>${icon('calendar-days', 15)} Date</dt><dd>${formatDate(e.startsAt)}${relativeDay(e.startsAt) && e.displayStatus !== 'COMPLETED' ? html` <span class="soon">${relativeDay(e.startsAt)}</span>` : ''}</dd></div>
+          <div><dt>${icon('clock-3', 15)} Time</dt><dd>${formatTime(e.startsAt)} – ${formatTime(e.endsAt)}</dd></div>
+          <div><dt>${icon('navigation', 15)} Venue</dt><dd>${e.venueName}</dd></div>
+          <div><dt>${icon('map-pin', 15)} City</dt><dd>${e.city}</dd></div>
         </dl>
         ${e.venueAddress ? html`<p class="muted small">${e.venueAddress}</p>` : ''}
-        <div class="action-row">
-          ${e.displayStatus !== 'COMPLETED' && e.displayStatus !== 'CANCELLED' ? html`<button type="button" class="btn btn-secondary btn-sm" data-calendar>Add to calendar</button>` : ''}
-          <a class="btn btn-secondary btn-sm" href="${directionsUrl(e.venueName, e.venueAddress, e.city)}" target="_blank" rel="noopener">Directions ↗</a>
-          <button type="button" class="btn btn-secondary btn-sm" data-share>Copy link</button>
-        </div>
+        ${preview ? '' : html`<div class="action-row">
+          ${e.displayStatus !== 'COMPLETED' && e.displayStatus !== 'CANCELLED' ? html`<button type="button" class="btn btn-secondary btn-sm" data-calendar>${icon("calendar-plus", 16)} Add to calendar</button>` : ''}
+          <a class="btn btn-secondary btn-sm" href="${directionsUrl(e.venueName, e.venueAddress, e.city)}" target="_blank" rel="noopener">${icon("navigation", 16)} Directions</a>
+          <button type="button" class="btn btn-secondary btn-sm" data-share>${icon("share-2", 16)} Copy link</button>
+          ${wishlistButton(e)}
+        </div>`}
         <h2 style="font-size:20px;margin-top:24px">About this event</h2>
         <p class="prose">${e.description}</p>
       </article>
       <aside class="panel book-panel" aria-labelledby="book-title" id="book-panel">
-        <h2 id="book-title" class="visually-hidden">Book tickets</h2>
-        <div class="price-big">${formatPrice(e.ticketPrice)}</div>
-        <div class="muted small">per ticket</div>
+        <h2 id="book-title" class="visually-hidden">${preview ? 'Ticket preview' : 'Book tickets'}</h2>
+        <div class="ticket-price"><span class="price-big">${formatPrice(e.ticketPrice)}</span>
+          <span class="muted small">per ticket</span>${icon('ticket', 30)}</div>
         <div class="meter ${pct >= 100 ? 'full' : pct >= 85 ? 'warn' : ''}" role="progressbar" aria-label="Tickets sold" aria-valuemin="0" aria-valuemax="${e.capacity}" aria-valuenow="${e.ticketsSold}"><span style="width:${Math.min(100, pct)}%"></span></div>
-        <div class="small spread"><span>${plural(e.availableTickets, 'ticket')} left</span><span class="muted">of ${e.capacity}</span></div>
+        <div class="small spread"><span data-availability>${plural(e.availableTickets, 'ticket')} left</span><span class="muted">of ${e.capacity}</span></div>
         <div id="booking-area" style="margin-top:18px"></div>
+        <div id="waitlist-panel"></div>
       </aside>
     </div>
-    ${e.bookable ? html`<div class="mobile-book-bar" id="mobile-book-bar">
+    <section class="card event-reviews" id="reviews" hidden></section>
+    ${!preview && e.bookable ? html`<div class="mobile-book-bar" id="mobile-book-bar">
         <div><strong>${formatPrice(e.ticketPrice)}</strong><span class="small muted"> · ${plural(e.availableTickets, 'ticket')} left</span></div>
         <button type="button" class="btn btn-accent" data-jump>Book tickets</button>
       </div>` : ''}`;
   wireImages(root);
+  if (preview) {
+    if (e.seatingType === 'RESERVED') renderSeatPicker();
+    else $('#booking-area').textContent = `General admission · ${plural(e.capacity, 'ticket')}`;
+    return;
+  }
   renderBookingArea();
+  renderWaiting(e, user, $('#waitlist-panel'));
+  renderReviews(e, $('#reviews'));
   wireActions();
 }
 
@@ -79,11 +100,14 @@ function wireActions() {
   const bar = $('#mobile-book-bar');
   if (!bar) return;
   $('[data-jump]', bar).addEventListener('click', () => {
-    $('#book-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setTimeout(() => ($('#qty') || $('#book-panel a.btn'))?.focus({ preventScroll: true }), 400);
+    $('#book-panel').scrollIntoView({ behavior: window.bookMatrixPreferences.scrollBehavior, block: 'start' });
+    setTimeout(() => ($('#qty') || $('.seatmap-scroll') || $('#book-panel a.btn'))?.focus({ preventScroll: true }), 400);
   });
   // hide the bar while the real booking panel is on screen
-  new IntersectionObserver(([entry]) => bar.classList.toggle('hidden', entry.isIntersecting), { threshold: 0 })
+  new IntersectionObserver(([entry]) => {
+    bar.classList.toggle('hidden', entry.isIntersecting);
+    bar.inert = entry.isIntersecting;
+  })
     .observe($('#book-panel'));
 }
 
@@ -162,10 +186,10 @@ let selectedSeats = [];
 async function renderSeatPicker(message) {
   const e = event;
   const area = $('#booking-area');
-  area.innerHTML = html`${steps(1)}<div class="skeleton tall"></div>`;
+  area.innerHTML = html`${preview ? '' : steps(1)}<div class="skeleton tall"></div>`;
   let map;
   try {
-    map = (await api(`/api/events/${id}/seats`)).data;
+    map = (await api(`${eventPath}/seats`)).data;
   } catch (err) {
     area.innerHTML = errorState(err);
     $('[data-retry]', area)?.addEventListener('click', () => renderSeatPicker(message));
@@ -178,13 +202,14 @@ async function renderSeatPicker(message) {
   const free = map.available ?? (map.rowLabels.length * map.seatsPerRow - taken.size);
   area.innerHTML = html`
     ${message ? html`<div class="alert alert-error" role="alert">${message}</div>` : ''}
-    ${steps(1)}
+    ${preview ? '' : steps(1)}
     <div class="spread">
-      <p class="label" id="seat-label" style="margin:0">Choose your seats</p>
-      <span class="small muted">${plural(free, 'seat')} free · up to ${e.maxPerBooking}</span>
+      <p class="label" id="seat-label" style="margin:0">${preview ? 'Seat layout' : 'Choose your seats'}</p>
+      <span class="small muted">${preview ? plural(e.capacity, 'seat') : `${plural(free, 'seat')} free · up to ${e.maxPerBooking}`}</span>
     </div>
-    <div class="seatmap-scroll">
-      <div class="seatmap" role="group" aria-labelledby="seat-label" style="--seat:${map.seatsPerRow > 16 ? 20 : map.seatsPerRow > 12 ? 24 : 28}px">
+    <p class="small muted" data-map-hint hidden>Scroll across the map to see more seats.</p>
+    <div class="seatmap-scroll" tabindex="0" role="region" aria-label="Seat map">
+      <div class="seatmap ${preview ? 'readonly' : ''}" role="group" aria-labelledby="seat-label" style="--seat:${map.seatsPerRow > 12 ? 28 : 32}px">
         <div class="stage" aria-hidden="true">Stage</div>
         ${map.rowLabels.map(r => html`
           <div class="seat-row">
@@ -193,15 +218,17 @@ async function renderSeatPicker(message) {
               const label = `${r}${n}`;
               const isTaken = taken.has(label);
               const isSelected = selectedSeats.includes(label);
-              return html`<button type="button" class="seat ${isTaken ? 'taken' : ''} ${isSelected ? 'selected' : ''}"
+              const seat = preview ? html`<span class="seat" title="${label}">${n}</span>`
+                : html`<button type="button" class="seat ${isTaken ? 'taken' : ''} ${isSelected ? 'selected' : ''}"
                 data-seat="${label}" aria-pressed="${isSelected}" ${isTaken ? 'disabled' : ''}
-                aria-label="Row ${r}, seat ${n}${isTaken ? ', taken' : ''}" title="${label}${isTaken ? ' (taken)' : ''}">${n}</button>${n === aisleAfter ? html`<span class="aisle" aria-hidden="true"></span>` : ''}`;
+                aria-label="Row ${r}, seat ${n}${isTaken ? ', taken' : ''}" title="${label}${isTaken ? ' (taken)' : ''}">${n}</button>`;
+              return html`${seat}${n === aisleAfter ? html`<span class="aisle" aria-hidden="true"></span>` : ''}`;
             })}
             <span class="row-label" aria-hidden="true">${r}</span>
           </div>`)}
       </div>
     </div>
-    <div class="seat-legend" aria-hidden="true">
+    ${preview ? '' : html`<div class="seat-legend" aria-hidden="true">
       <span><i class="seat"></i>Available</span><span><i class="seat selected"></i>Selected</span><span><i class="seat taken"></i>Booked</span>
     </div>
     <div class="seat-picked" data-seat-summary aria-live="polite"></div>
@@ -209,7 +236,13 @@ async function renderSeatPicker(message) {
       <tr><td>${formatPrice(e.ticketPrice)} × <span data-q>0</span></td><td data-sub></td></tr>
       <tr class="total"><td>Total</td><td data-total></td></tr>
     </table>
-    <button class="btn btn-accent btn-block btn-lg" type="button" data-review>Continue</button>`;
+    <button class="btn btn-accent btn-block btn-lg" type="button" data-review>Continue</button>`}`;
+  const viewport = $('.seatmap-scroll', area);
+  const hint = $('[data-map-hint]', area);
+  const updateHint = () => { hint.hidden = viewport.scrollWidth <= viewport.clientWidth; };
+  updateHint();
+  new ResizeObserver(updateHint).observe(viewport);
+  if (preview) return;
   const toggleSeat = label => {
     if (selectedSeats.includes(label)) {
       selectedSeats = selectedSeats.filter(s => s !== label);
@@ -240,8 +273,8 @@ async function renderSeatPicker(message) {
     btn.textContent = quantity ? `Continue with ${plural(quantity, 'seat')}` : 'Select seats to continue';
   };
   area.querySelectorAll('[data-seat]').forEach(btn => btn.addEventListener('click', () => toggleSeat(btn.dataset.seat)));
-  const scroller = $('.seatmap-scroll', area);                 // start wide maps centred on the stage
-  scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) / 2;
+  // Start wide maps centred on the stage.
+  viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
   $('[data-review]').addEventListener('click', review);
   sync();
 }
@@ -318,6 +351,7 @@ async function confirmBooking(button) {
         requestKey = newRequestKey();
         await refreshAvailability();
         renderBookingArea(err.message);
+        renderWaiting(event, user, $('#waitlist-panel'));
       } else {
         $('[data-back]').disabled = false;
         toast(err.message, 'error');
@@ -333,9 +367,12 @@ async function refreshAvailability() {
     event = fresh;
     const panel = $('#book-panel');
     const pct = Math.round(100 * fresh.ticketsSold / fresh.capacity);
-    panel.querySelector('.meter span').style.width = `${Math.min(100, pct)}%`;
-    panel.querySelector('.meter').setAttribute('aria-valuenow', fresh.ticketsSold);
-    panel.querySelector('.spread span').textContent = plural(fresh.availableTickets, 'ticket') + ' left';
+    const meter = panel.querySelector('.meter');
+    meter.classList.toggle('full', pct >= 100);
+    meter.classList.toggle('warn', pct >= 85 && pct < 100);
+    meter.querySelector('span').style.width = `${Math.min(100, pct)}%`;
+    meter.setAttribute('aria-valuenow', fresh.ticketsSold);
+    panel.querySelector('[data-availability]').textContent = plural(fresh.availableTickets, 'ticket') + ' left';
   } catch { /* the booking itself already succeeded or failed with a message */ }
 }
 

@@ -24,6 +24,7 @@ import com.bookmatrix.exception.ValidationException;
 import com.bookmatrix.model.Booking;
 import com.bookmatrix.model.Category;
 import com.bookmatrix.model.Event;
+import com.bookmatrix.model.EventStatus;
 import com.bookmatrix.model.UserWithStats;
 import com.bookmatrix.model.Venue;
 import com.bookmatrix.security.SessionUser;
@@ -104,6 +105,10 @@ public class DataTransferService {
 
     // ================================================================== export
 
+    public String sampleEventsCsv() {
+        return SampleEvents.forDate(time.now().toLocalDate());
+    }
+
     public String exportEventsCsv() {
         List<Event> events = loadAllEvents();
         StringWriter out = new StringWriter();
@@ -128,14 +133,14 @@ public class DataTransferService {
 
     private void writeEvents(Writer out, List<Event> events) throws IOException {
         List<String> header = new ArrayList<>(EVENT_COLUMNS);
-        header.addAll(List.of("tickets_sold", "status", "archived", "seating"));
+        header.addAll(List.of("tickets_sold", "status", "archived"));
         CsvWriter.writeRow(out, header);
         for (Event e : events) {
             CsvWriter.writeRow(out, Arrays.asList(e.getTitle(), e.getDescription(), e.getCategoryName(),
                     e.getVenueName(), e.getCity(), e.getVenueAddress(), e.getStartsAt(), e.getEndsAt(),
-                    e.getTicketPrice(), e.getCapacity(), e.getImageUrl(), e.isFeatured(), e.getTicketsSold(),
-                    e.getStatus(), e.isArchived(),
-                    e.isReservedSeating() ? "RESERVED " + e.getSeatRows() + "x" + e.getSeatsPerRow() : "GENERAL"));
+                    e.getTicketPrice(), e.getCapacity(), e.getImageUrl(), e.isFeatured(),
+                    e.getSeatingType(), e.getSeatRows(), e.getSeatsPerRow(),
+                    e.getTicketsSold(), e.getStatus(), e.isArchived()));
         }
     }
 
@@ -150,8 +155,8 @@ public class DataTransferService {
     }
 
     private List<Event> loadAllEvents() {
-        EventSearchCriteria all = new EventSearchCriteria(null, null, null, null, null, null, null,
-                EventLifecycleFilter.ALL, ArchiveFilter.INCLUDE, false, EventSort.DATE_ASC);
+        EventSearchCriteria all = new EventSearchCriteria(null, null, null, null, null, null, null, null,
+                EventLifecycleFilter.ALL, ArchiveFilter.INCLUDE, true, false, EventSort.DATE_ASC);
         LocalDateTime now = time.now();
         return db.query(conn -> eventDao.search(conn, all, new PageRequest(1, 100_000), now));
     }
@@ -236,12 +241,14 @@ public class DataTransferService {
     }
 
     private boolean insertIfNew(Connection conn, SessionUser admin, Event event, LocalDateTime now) throws SQLException {
-        Venue venue = venueDao.findOrCreate(conn, event.getVenueName(), event.getCity(), event.getVenueAddress(), now);
+        Venue venue = venueDao.findOrCreate(conn, event.getVenueName(), event.getCity(),
+                event.isDraft() ? null : event.getVenueAddress(), now);
         if (eventDao.existsSlot(conn, event.getTitle(), venue.id(), event.getStartsAt(), null)) {
             return false;
         }
         event.setVenueId(venue.id());
         long id = eventDao.insert(conn, event, admin.id(), now);
+        if (event.isDraft()) eventDao.saveDraftAddress(conn, id, event.getVenueAddress());
         if (event.isReservedSeating()) {
             seatDao.generateSeats(conn, id, event.getSeatRows(), event.getSeatsPerRow());
         }
@@ -251,7 +258,10 @@ public class DataTransferService {
     private Map<String, Integer> headerIndex(CsvParser.CsvRecord header) {
         Map<String, Integer> index = new HashMap<>();
         for (int i = 0; i < header.fields().size(); i++) {
-            index.put(header.fields().get(i).strip().toLowerCase(Locale.ROOT), i);
+            String name = header.fields().get(i).strip().toLowerCase(Locale.ROOT);
+            if (index.putIfAbsent(name, i) != null) {
+                throw ValidationException.forField("file", "Duplicate column: " + name);
+            }
         }
         List<String> missing = REQUIRED_COLUMNS.stream().filter(c -> !index.containsKey(c)).sorted().toList();
         if (!missing.isEmpty()) {
@@ -307,6 +317,7 @@ public class DataTransferService {
                 value(row, columns, "image_url"), featured, value(row, columns, "seating"), seatRows, seatsPerRow);
         Event event = formValidator.validate(form, null, now);
         event.setCategoryName(category.name());
+        if ("DRAFT".equalsIgnoreCase(value(row, columns, "status"))) event.setStatus(EventStatus.DRAFT);
         return event;
     }
 

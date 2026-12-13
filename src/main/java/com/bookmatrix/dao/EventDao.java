@@ -27,8 +27,9 @@ public class EventDao extends JdbcDao implements Dao<Event, Long> {
             "SELECT e.id, e.title, e.description, e.category_id, e.venue_id, e.starts_at, e.ends_at, "
           + "e.ticket_price, e.capacity, e.tickets_sold, e.seating_type, e.seat_rows, e.seats_per_row, e.image_url, e.is_featured, e.status, "
           + "e.cancelled_at, e.archived_at, e.created_at, e.updated_at, "
-          + "c.name AS category_name, v.name AS venue_name, v.city, v.address AS venue_address "
-          + "FROM events e JOIN categories c ON c.id = e.category_id JOIN venues v ON v.id = e.venue_id";
+          + "c.name AS category_name, v.name AS venue_name, v.city, COALESCE(d.address, v.address) AS venue_address "
+          + "FROM events e JOIN categories c ON c.id = e.category_id JOIN venues v ON v.id = e.venue_id "
+          + "LEFT JOIN event_draft_addresses d ON d.event_id = e.id";
 
     @Override
     public Optional<Event> findById(Connection conn, Long id) throws SQLException {
@@ -41,6 +42,11 @@ public class EventDao extends JdbcDao implements Dao<Event, Long> {
      */
     public Optional<Event> findByIdForUpdate(Connection conn, long id) throws SQLException {
         return queryOne(conn, SELECT + " WHERE e.id = ? FOR UPDATE OF e", EventDao::map, id);
+    }
+
+    public List<Event> wishlist(Connection c, long user) throws SQLException {
+        return queryList(c, SELECT + " JOIN wishlist w ON w.event_id=e.id WHERE w.user_id=? AND e.archived_at IS NULL AND e.status <> 'DRAFT' "
+                + "ORDER BY w.saved_at DESC,e.id DESC", EventDao::map, user);
     }
 
     public List<Event> search(Connection conn, EventSearchCriteria criteria, PageRequest page, LocalDateTime now)
@@ -63,6 +69,7 @@ public class EventDao extends JdbcDao implements Dao<Event, Long> {
             case ONLY -> where.add("e.archived_at IS NOT NULL");
             case INCLUDE -> { }
         }
+        if (!c.includeDrafts()) where.add("e.status <> 'DRAFT'");
         (c.lifecycle() == null ? EventLifecycleFilter.ALL : c.lifecycle()).apply(where, now);
         if (!TextUtils.isBlank(c.text())) {
             // one search box matches title, venue, city, category and description
@@ -88,6 +95,11 @@ public class EventDao extends JdbcDao implements Dao<Event, Long> {
         if (c.maxPrice() != null) {
             where.add("e.ticket_price <= ?", c.maxPrice());
         }
+        if (c.minTickets() != null) {
+            // Holds already occupy inventory. Count and search must use the same filter before pagination.
+            where.add("e.status = 'SCHEDULED' AND e.archived_at IS NULL AND e.starts_at > ? "
+                    + "AND e.capacity - e.tickets_sold >= ?", now, c.minTickets());
+        }
         if (c.featuredOnly()) {
             where.add("e.is_featured = TRUE");
         }
@@ -98,10 +110,10 @@ public class EventDao extends JdbcDao implements Dao<Event, Long> {
         return insert(conn,
                 "INSERT INTO events (title, description, category_id, venue_id, starts_at, ends_at, ticket_price, "
               + "capacity, tickets_sold, seating_type, seat_rows, seats_per_row, image_url, is_featured, status, created_by, "
-              + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'SCHEDULED', ?, ?, ?)",
+              + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 e.getTitle(), e.getDescription(), e.getCategoryId(), e.getVenueId(), e.getStartsAt(), e.getEndsAt(),
                 e.getTicketPrice(), e.getCapacity(), e.getSeatingType(), e.getSeatRows(), e.getSeatsPerRow(),
-                e.getImageUrl(), e.isFeatured(), createdBy, now, now);
+                e.getImageUrl(), e.isFeatured(), e.getStatus(), createdBy, now, now);
     }
 
     /**
@@ -141,6 +153,22 @@ public class EventDao extends JdbcDao implements Dao<Event, Long> {
     public int markCancelled(Connection conn, long eventId, LocalDateTime now) throws SQLException {
         return update(conn, "UPDATE events SET status = 'CANCELLED', cancelled_at = ?, tickets_sold = 0, updated_at = ? "
                 + "WHERE id = ? AND status = 'SCHEDULED'", now, now, eventId);
+    }
+
+    public void publishDraft(Connection conn, long eventId, LocalDateTime now) throws SQLException {
+        update(conn, "UPDATE events SET status='SCHEDULED', updated_at=? WHERE id=? AND status='DRAFT'", now, eventId);
+        update(conn, "DELETE FROM event_draft_addresses WHERE event_id=?", eventId);
+    }
+
+    public void saveDraftAddress(Connection conn, long eventId, String address) throws SQLException {
+        if (address == null) {
+            update(conn, "DELETE FROM event_draft_addresses WHERE event_id=?", eventId);
+        } else {
+            update(conn, """
+                    INSERT INTO event_draft_addresses (event_id, address) VALUES (?, ?)
+                    ON DUPLICATE KEY UPDATE address=?
+                    """, eventId, address, address);
+        }
     }
 
     public int setArchived(Connection conn, long eventId, LocalDateTime archivedAt, LocalDateTime now) throws SQLException {

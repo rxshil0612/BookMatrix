@@ -26,6 +26,10 @@ async function load() {
   }
   try {
     booking = (await api(`/api/bookings/${ref}`)).data;
+    if (booking.payable && Number(booking.totalAmount) === 0) {
+      location.replace(`/booking.html?ref=${ref}`);
+      return;
+    }
     render();
   } catch (err) {
     root.innerHTML = err.status === 404
@@ -92,13 +96,13 @@ function render() {
     </div>
     <div class="checkout-grid">
       <section class="panel" aria-labelledby="pay-h">
-        <div class="demo-banner"><strong>Demo mode</strong> This is a simulated payment gateway. No real money is charged.</div>
+        <div class="demo-banner"><strong>Demo mode</strong> Use test details only. No real money is charged.</div>
         <h2 id="pay-h" style="font-size:16px">Choose a payment method</h2>
         <div class="pay-methods" role="radiogroup" aria-label="Payment method">
           <button type="button" class="pay-method" role="radio" data-method="CARD" aria-checked="true">
             <span class="pm-icon">CARD</span><span><strong>Credit / debit card</strong><small>Visa, Mastercard, RuPay, Amex</small></span></button>
           <button type="button" class="pay-method" role="radio" data-method="UPI" aria-checked="false">
-            <span class="pm-icon">UPI</span><span><strong>UPI</strong><small>Pay with any UPI app</small></span></button>
+            <span class="pm-icon">UPI</span><span><strong>UPI</strong><small>Simulate UPI approval</small></span></button>
         </div>
         <form id="pay-form" novalidate autocomplete="on">
           <div class="alert alert-error form-alert" role="alert" hidden></div>
@@ -126,7 +130,7 @@ function render() {
           <div data-for="UPI" hidden>
             <div class="field"><label for="upiId">UPI ID</label>
               <input class="input" id="upiId" name="upiId" autocomplete="off" maxlength="62" placeholder="yourname@okbank" disabled required>
-              <span class="hint">We'll send a payment request to this UPI ID. Approve it in your UPI app.</span></div>
+              <span class="hint">Use demo@bank to approve or fail@upi to try a decline. No request goes to your phone.</span></div>
           </div>
           <button class="btn btn-accent btn-block btn-lg" type="submit" id="pay-btn">Pay ${formatMoney(b.totalAmount)}</button>
         </form>
@@ -287,7 +291,7 @@ async function submit(e) {
     closePayDialog();
     if (err instanceof ApiError && err.code === 'PAYMENT_DECLINED') {
       showErrors(form, { message: err.message, fields: {} });
-      $('.form-alert', form).scrollIntoView({ block: 'center', behavior: 'smooth' });
+      $('.form-alert', form).scrollIntoView({ block: 'center', behavior: window.bookMatrixPreferences.scrollBehavior });
     } else if (err instanceof ApiError && (err.code === 'BOOKING_NOT_ALLOWED' || err.code === 'ALREADY_PAID')) {
       await load();
       toast(err.message, 'info');
@@ -330,7 +334,7 @@ function askOtp(cardNumber) {
         <div class="gw-name"><i></i>Secure verification · Demo bank</div>
         <h2 id="pd-title">Enter the OTP</h2>
         <p class="amount">${formatMoney(booking.totalAmount)}</p>
-        <p class="small muted">A one-time password was sent to the mobile number linked to your card ending ${last4}.</p>
+        <p class="small muted">Use the demo code below for the test card ending ${last4}. No SMS is sent.</p>
         <div class="field" style="margin:16px 0 6px">
           <label class="visually-hidden" for="otp">One-time password</label>
           <input class="input otp-input" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
@@ -372,11 +376,11 @@ function waitForUpi(upiId) {
         <div class="gw-name"><i></i>UPI · Demo gateway</div>
         <h2 id="pd-title">Approve the payment request</h2>
         <p class="amount">${formatMoney(booking.totalAmount)}</p>
-        <p class="small muted">A request was sent to <strong class="mono">${upiId}</strong>. Open your UPI app and approve it.</p>
+        <p class="small muted">Approve this simulated request for <strong class="mono">${upiId}</strong> below. No UPI app is needed.</p>
         <div class="big-spinner" aria-hidden="true"></div>
         <div class="dialog-actions" style="padding:8px 0 4px">
           <button type="button" class="btn btn-secondary" data-cancel>Cancel</button>
-          <button type="button" class="btn btn-accent" data-approve>I've approved it</button>
+          <button type="button" class="btn btn-accent" data-approve>Approve demo payment</button>
         </div>
       </div>`);
     let done = false;
@@ -440,6 +444,7 @@ function renderPaid(b, payment, message) {
           <div><p class="small muted" style="margin:0">Booking reference</p><div class="ref" aria-label="Booking reference">${b.reference}</div></div>
           <div class="row">
             <a class="btn btn-accent" href="/booking.html?ref=${b.reference}">View booking</a>
+            <a class="btn btn-secondary" href="/api/bookings/${b.reference}/tickets.pdf" download>Download tickets</a>
             <a class="btn btn-secondary" href="/api/bookings/${b.reference}/receipt" download>Receipt</a>
             <button type="button" class="btn btn-secondary" data-calendar>Add to calendar</button>
           </div>

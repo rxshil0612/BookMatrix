@@ -8,8 +8,10 @@ import com.bookmatrix.db.Database;
 import com.bookmatrix.dto.Requests;
 import com.bookmatrix.dto.Views.AccountClosed;
 import com.bookmatrix.dto.Views.AdminUserView;
+import com.bookmatrix.dto.Views.NotificationPreferences;
 import com.bookmatrix.dto.Views.UserView;
 import com.bookmatrix.exception.ConflictException;
+import com.bookmatrix.exception.NotFoundException;
 import com.bookmatrix.exception.UnauthorizedActionException;
 import com.bookmatrix.exception.UserNotFoundException;
 import com.bookmatrix.exception.ValidationException;
@@ -19,6 +21,7 @@ import com.bookmatrix.model.Role;
 import com.bookmatrix.model.User;
 import com.bookmatrix.security.PasswordHasher;
 import com.bookmatrix.security.SessionUser;
+import com.bookmatrix.util.AvatarImage;
 import com.bookmatrix.util.PageRequest;
 import com.bookmatrix.util.PageResult;
 import com.bookmatrix.util.TextUtils;
@@ -27,6 +30,7 @@ import com.bookmatrix.validation.PasswordPolicy;
 import com.bookmatrix.validation.Validator;
 import org.springframework.stereotype.Service;
 
+import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -62,6 +66,46 @@ public class UserService {
 
     public UserView getProfile(SessionUser me) {
         return UserView.from(loadUser(me.id()));
+    }
+
+    public byte[] avatar(SessionUser me) {
+        return db.query(conn -> userDao.avatar(conn, me.id()))
+                .orElseThrow(() -> new NotFoundException("There is no profile photo."));
+    }
+
+    public void saveAvatar(SessionUser me, InputStream photo, long size) {
+        if (size < 1 || size > AvatarImage.MAX_UPLOAD_BYTES) {
+            throw ValidationException.forField("photo", "Send a JPEG or PNG photo up to 900 KB.");
+        }
+        byte[] png = AvatarImage.normalize(photo);
+        db.query(conn -> {
+            userDao.saveAvatar(conn, me.id(), png);
+            return null;
+        });
+    }
+
+    public void removeAvatar(SessionUser me) {
+        db.query(conn -> {
+            userDao.removeAvatar(conn, me.id());
+            return null;
+        });
+    }
+
+    public NotificationPreferences notificationPreferences(SessionUser me) {
+        return db.query(conn -> userDao.notificationPreferences(conn, me.id()));
+    }
+
+    public NotificationPreferences saveNotificationPreferences(SessionUser me, Requests.NotificationPreferencesUpdate request) {
+        new Validator()
+                .check(request.eventReminders() != null, "eventReminders", "Choose whether to receive event reminders.")
+                .check(request.lowStockAlerts() != null, "lowStockAlerts", "Choose whether to receive low-ticket alerts.")
+                .throwIfInvalid();
+        var preferences = new NotificationPreferences(request.eventReminders(), request.lowStockAlerts());
+        db.query(conn -> {
+            userDao.saveNotificationPreferences(conn, me.id(), preferences);
+            return null;
+        });
+        return preferences;
     }
 
     /** Only name and phone can be changed here. Email, role and status are not part of the request at all. */
@@ -131,6 +175,7 @@ public class UserService {
             }
             int cancelled = bookingService.cancelUpcomingForUser(conn, me.id(), me.id(), "Account closed by user", now);
             userDao.updateStatus(conn, me.id(), AccountStatus.DEACTIVATED, now);
+            userDao.removeAvatar(conn, me.id());
             auditLogDao.insert(conn, me.id(), "ACCOUNT_DEACTIVATED", "USER", me.id(),
                     "Self-service closure, " + cancelled + " upcoming booking(s) cancelled", now);
             return new AccountClosed("DEACTIVATED", cancelled,

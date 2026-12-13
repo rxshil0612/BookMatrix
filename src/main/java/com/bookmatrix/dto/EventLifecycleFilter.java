@@ -37,6 +37,11 @@ public enum EventLifecycleFilter {
             where.add("e.status = 'CANCELLED'");
         }
     },
+    DRAFT {
+        @Override public void apply(SqlWhere where, LocalDateTime now) {
+            where.add("e.status = 'DRAFT'");
+        }
+    },
     ALL {
         @Override public void apply(SqlWhere where, LocalDateTime now) {
             // no restriction

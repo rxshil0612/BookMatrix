@@ -21,6 +21,23 @@ class EventApiTest extends IntegrationTestBase {
     }
 
     @Test
+    void groupSearchAccountsForHoldsAndReleases() throws Exception {
+        Client member = newMember();
+        long event = createUpcomingEvent("Group booking", 4, "100");
+        createEvent("Earlier show", now().minusDays(2), 20, "100");
+        String url = "/api/events?status=ALL&minTickets=4";
+        doGet(member, url).andExpect(jsonPath("$.data.totalItems").value(1));
+        String ref = book(member, event, 1);
+        doGet(member, url).andExpect(jsonPath("$.data.totalItems").value(0));
+        doGet(member, "/api/events?minTickets=3").andExpect(jsonPath("$.data.items[0].id").value(event));
+        doPost(member, "/api/bookings/" + ref + "/cancel", null).andExpect(status().isOk());
+        doGet(member, url).andExpect(jsonPath("$.data.totalItems").value(1));
+        for (String bad : new String[]{"0", "-1", "11", "two"}) {
+            doGet(member, "/api/events?minTickets=" + bad).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     void searchFilterSortAndPaginate() throws Exception {
         long cheap = createEvent("Acoustic Evening", now().plusDays(2), 50, "200");
         long pricey = createEvent("Opera Gala", now().plusDays(5), 50, "3000");
@@ -103,6 +120,75 @@ class EventApiTest extends IntegrationTestBase {
         badImage.put("imageUrl", "javascript:alert(1)");
         doPost(admin, "/api/admin/events", badImage).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.fields.imageUrl").exists());
         doPut(admin, "/api/admin/events/987654", update).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void draftIsPrivateUntilPublishedAndKeepsItsSeatPlan() throws Exception {
+        Client admin = newAdmin();
+        Client member = newMember();
+        Client guest = anonymous();
+        Map<String, Object> form = eventForm("Private evening", now().plusDays(3), 0, 6);
+        form.put("featured", true);
+        form.put("seatingType", "RESERVED");
+        form.put("seatRows", 2);
+        form.put("seatsPerRow", 3);
+        long id = body(doPost(admin, "/api/admin/events?draft=true", form).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.status").value("DRAFT"))).at("/data/id").asLong();
+        String adminPath = "/api/admin/events/" + id;
+        String publicPath = "/api/events/" + id;
+        doGet(admin, "/api/admin/events?status=DRAFT").andExpect(jsonPath("$.data.items[0].id").value(id));
+        doGet(admin, adminPath + "/seats").andExpect(jsonPath("$.data.available").value(6));
+        doGet(member, adminPath + "/seats").andExpect(status().isForbidden());
+        doPost(member, adminPath + "/publish", null).andExpect(status().isForbidden());
+        doGet(guest, publicPath).andExpect(status().isNotFound());
+        doGet(member, publicPath + "/seats").andExpect(status().isNotFound());
+        doGet(guest, publicPath + "/reviews").andExpect(status().isNotFound());
+        doPut(member, "/api/me/wishlist/" + id, Map.of()).andExpect(status().isNotFound());
+        doPost(member, "/api/bookings", Map.of("eventId", id, "seats", java.util.List.of("A1")))
+                .andExpect(status().isNotFound());
+        doGet(guest, "/api/events?status=ALL").andExpect(jsonPath("$.data.totalItems").value(0));
+        doGet(guest, "/api/cities").andExpect(jsonPath("$.data").isEmpty());
+        doGet(guest, "/api/home").andExpect(jsonPath("$.data.featured").isEmpty());
+
+        form.put("seatsPerRow", 4);
+        doPut(admin, adminPath + "?draft=true", form).andExpect(jsonPath("$.data.status").value("DRAFT"));
+        doGet(admin, adminPath + "/seats").andExpect(jsonPath("$.data.available").value(8));
+        doPost(admin, adminPath + "/publish", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("SCHEDULED"));
+        doPost(admin, adminPath + "/publish", null).andExpect(status().isConflict());
+        doPut(admin, adminPath + "?draft=true", form).andExpect(status().isConflict());
+        doDelete(admin, adminPath + "?draft=true", null).andExpect(status().isConflict());
+        doGet(guest, "/api/home").andExpect(jsonPath("$.data.featured[0].id").value(id));
+        doGet(guest, publicPath + "/seats").andExpect(jsonPath("$.data.available").value(8));
+        doPost(member, "/api/bookings", Map.of("eventId", id, "seats", java.util.List.of("A1")))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void draftAddressDoesNotChangeLiveVenueAndPastStartBlocksPublishing() throws Exception {
+        Client admin = newAdmin();
+        var start = now().plusDays(3);
+        long live = body(doPost(admin, "/api/admin/events", eventForm("Live listing", start, 0, 6)))
+                .at("/data/id").asLong();
+        Map<String, Object> form = eventForm("Private listing", start, 0, 6);
+        form.put("venueAddress", "Revised venue entrance");
+        long draft = body(doPost(admin, "/api/admin/events?draft=true", form).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.venueAddress").value("Revised venue entrance"))).at("/data/id").asLong();
+        doGet(anonymous(), "/api/events/" + live).andExpect(jsonPath("$.data.venueAddress").value("Koregaon Park"));
+        db.query(conn -> {
+            try (var statement = conn.prepareStatement("""
+                    UPDATE events SET starts_at=NOW() - INTERVAL 2 DAY, ends_at=NOW() - INTERVAL 1 DAY WHERE id=?
+                    """)) {
+                statement.setLong(1, draft);
+                return statement.executeUpdate();
+            }
+        });
+        String path = "/api/admin/events/" + draft;
+        doPost(admin, path + "/publish", null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DRAFT_START_PASSED"));
+        doPut(admin, path + "?draft=true", form).andExpect(status().isOk());
+        doPost(admin, path + "/publish", null).andExpect(status().isOk());
+        doGet(anonymous(), "/api/events/" + draft).andExpect(jsonPath("$.data.venueAddress").value("Revised venue entrance"));
     }
 
     @Test

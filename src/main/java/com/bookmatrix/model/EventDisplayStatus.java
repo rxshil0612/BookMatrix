@@ -10,7 +10,8 @@ public enum EventDisplayStatus {
     LIVE("Happening now"),
     COMPLETED("Completed"),
     CANCELLED("Cancelled"),
-    ARCHIVED("Archived");
+    ARCHIVED("Archived"),
+    DRAFT("Draft");
 
     private final String label;
 

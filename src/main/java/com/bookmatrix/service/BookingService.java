@@ -5,6 +5,7 @@ import com.bookmatrix.dao.AuditLogDao;
 import com.bookmatrix.dao.BookingDao;
 import com.bookmatrix.dao.EventDao;
 import com.bookmatrix.dao.PaymentDao;
+import com.bookmatrix.dao.ParticipationDao;
 import com.bookmatrix.dao.SeatDao;
 import com.bookmatrix.dao.SeatDao.SeatLabel;
 import com.bookmatrix.db.Database;
@@ -12,11 +13,13 @@ import com.bookmatrix.dto.BookingFilter;
 import com.bookmatrix.dto.Requests;
 import com.bookmatrix.dto.Views.BookingConfirmation;
 import com.bookmatrix.dto.Views.BookingView;
+import com.bookmatrix.dto.Views.OverdueHoldView;
 import com.bookmatrix.dto.Views.PaymentResult;
 import com.bookmatrix.dto.Views.PaymentView;
 import com.bookmatrix.dto.Views.SeatMapView;
 import com.bookmatrix.exception.BookingNotFoundException;
 import com.bookmatrix.exception.ConflictException;
+import com.bookmatrix.exception.DatabaseUnavailableException;
 import com.bookmatrix.exception.EventNotFoundException;
 import com.bookmatrix.exception.InsufficientTicketsException;
 import com.bookmatrix.exception.InvalidBookingException;
@@ -81,6 +84,7 @@ public class BookingService {
     private static final int MAX_REFERENCE_ATTEMPTS = 5;
 
     private final Database db;
+    private final ParticipationDao activity;
     private final BookingDao bookingDao;
     private final EventDao eventDao;
     private final SeatDao seatDao;
@@ -93,7 +97,8 @@ public class BookingService {
     private final int holdMinutes;
 
     public BookingService(Database db, BookingDao bookingDao, EventDao eventDao, SeatDao seatDao, PaymentDao paymentDao,
-                          AuditLogDao auditLogDao, PaymentGateway gateway, TimeProvider time, BookMatrixProperties properties) {
+                          AuditLogDao auditLogDao, PaymentGateway gateway, TimeProvider time, BookMatrixProperties properties, ParticipationDao activity) {
+        this.activity = activity;
         this.db = db;
         this.bookingDao = bookingDao;
         this.eventDao = eventDao;
@@ -109,22 +114,24 @@ public class BookingService {
 
     // ================================================================== seat map
 
-    public SeatMapView seatMap(long eventId) {
-        Event event = db.query(conn -> eventDao.findById(conn, eventId)).orElseThrow(() -> new EventNotFoundException(eventId));
-        if (event.isArchived()) {
-            throw new EventNotFoundException(eventId);
-        }
-        if (!event.isReservedSeating()) {
-            throw new NotFoundException("This event has general admission, so there is no seat map.");
-        }
-        List<SeatDao.SeatRow> seats = db.query(conn -> seatDao.seatMap(conn, eventId));
-        List<String> taken = seats.stream().filter(SeatDao.SeatRow::taken).map(SeatDao.SeatRow::label).toList();
-        List<String> rows = new ArrayList<>();
-        for (int r = 0; r < event.getSeatRows(); r++) {
-            rows.add(String.valueOf((char) ('A' + r)));
-        }
-        return new SeatMapView(eventId, event.getSeatRows(), event.getSeatsPerRow(), rows, taken,
-                seats.size() - taken.size(), maxPerBooking);
+    public SeatMapView seatMap(long eventId, boolean admin) {
+        return db.inTransaction(conn -> {
+            Event event = eventDao.findById(conn, eventId).orElseThrow(() -> new EventNotFoundException(eventId));
+            if (event.isArchived() || (event.isDraft() && !admin)) {
+                throw new EventNotFoundException(eventId);
+            }
+            if (!event.isReservedSeating()) {
+                throw new NotFoundException("This event has general admission, so there is no seat map.");
+            }
+            List<SeatDao.SeatRow> seats = seatDao.seatMap(conn, eventId);
+            List<String> taken = seats.stream().filter(SeatDao.SeatRow::taken).map(SeatDao.SeatRow::label).toList();
+            List<String> rows = new ArrayList<>();
+            for (int r = 0; r < event.getSeatRows(); r++) {
+                rows.add(String.valueOf((char) ('A' + r)));
+            }
+            return new SeatMapView(eventId, event.getSeatRows(), event.getSeatsPerRow(), rows, taken,
+                    seats.size() - taken.size(), maxPerBooking);
+        });
     }
 
     // ================================================================== booking (creates the hold)
@@ -156,6 +163,9 @@ public class BookingService {
             return db.inTransaction(conn -> {
                 // (1) lock the event row: concurrent bookings for this event now queue up here
                 Event event = eventDao.findByIdForUpdate(conn, eventId).orElseThrow(() -> new EventNotFoundException(eventId));
+                if (event.isDraft()) {
+                    throw new EventNotFoundException(eventId);
+                }
 
                 // duplicate submit (double click, network retry)? return the booking already made
                 Optional<Booking> previous = bookingDao.findByRequestKey(conn, user.id(), requestKey);
@@ -182,34 +192,9 @@ public class BookingService {
                     }
                 }
 
-                // (2) atomic, conditional inventory update — the database has the final say
-                if (eventDao.reserveTickets(conn, eventId, quantity, now) != 1) {
-                    throw new InsufficientTicketsException(quantity, 0);
-                }
-
-                boolean free = event.getTicketPrice().signum() == 0;
-                Booking booking = new Booking();
-                booking.setUserId(user.id());
-                booking.setEventId(eventId);
-                booking.setQuantity(quantity);
-                booking.setSeatLabels(seats.isEmpty() ? null : seats.stream().map(SeatLabel::toString).collect(Collectors.joining(", ")));
-                booking.setUnitPrice(event.getTicketPrice());                   // price frozen at booking time
-                booking.setTotalAmount(Booking.calculateTotal(event.getTicketPrice(), quantity));
-                booking.setRequestKey(requestKey);
-                booking.setBookedAt(now);
-                booking.setStatus(free ? BookingStatus.CONFIRMED : BookingStatus.PENDING_PAYMENT);
-                booking.setHoldExpiresAt(free ? null : now.plusMinutes(holdMinutes));
-                booking.setPaidAt(free ? now : null);
-                insertWithUniqueReference(conn, booking);
-
-                // (3) claim the exact seats; fewer rows changed = someone took one => roll everything back
-                if (!seats.isEmpty() && seatDao.reserve(conn, eventId, booking.getId(), seats) != seats.size()) {
-                    throw new ConflictException("SEATS_TAKEN", "One of the seats you picked was just taken. Please choose again.");
-                }
-
-                auditLogDao.insert(conn, user.id(), free ? "BOOKING_CONFIRMED" : "BOOKING_HELD", "BOOKING", booking.getId(),
-                        booking.getReference() + " x" + quantity + (seats.isEmpty() ? "" : " (" + booking.getSeatLabels() + ")"), now);
-                Booking saved = bookingDao.findByReference(conn, booking.getReference()).orElseThrow();
+                Booking saved = reserve(conn, event, user.id(), quantity, seats, requestKey, now, false);
+                boolean free = saved.getStatus() == BookingStatus.CONFIRMED;
+                activity.leave(conn, user.id(), eventId);
                 String message = free ? ReceiptBuilder.confirmationMessage(saved)
                         : "Your " + (seats.isEmpty() ? "tickets are" : "seats are") + " held for " + holdMinutes
                           + " minutes. Complete the payment to confirm.";
@@ -225,6 +210,86 @@ public class BookingService {
                     .map(b -> new BookingConfirmation(toView(b, now, false), "This booking was already created.", true))
                     .orElseThrow(() -> e);
         }
+    }
+
+    private LocalDateTime expiry(Event event, LocalDateTime now) {
+        LocalDateTime until = now.plusMinutes(holdMinutes);
+        return until.isBefore(event.getStartsAt()) ? until : event.getStartsAt();
+    }
+
+    // Direct bookings and queue offers share the same conditional inventory and physical seat claims.
+    private Booking reserve(Connection conn, Event event, long userId, int quantity, List<SeatLabel> seats,
+                            String requestKey, LocalDateTime now, boolean offer) throws SQLException {
+        long eventId = event.getId();
+        // (2) atomic, conditional inventory update — the database has the final say
+        if (eventDao.reserveTickets(conn, eventId, quantity, now) != 1) {
+            throw new InsufficientTicketsException(quantity, 0);
+        }
+
+        boolean free = !offer && event.getTicketPrice().signum() == 0;
+        Booking booking = new Booking();
+        booking.setUserId(userId);
+        booking.setEventId(eventId);
+        booking.setQuantity(quantity);
+        booking.setSeatLabels(seats.isEmpty() ? null : seats.stream().map(SeatLabel::toString).collect(Collectors.joining(", ")));
+        booking.setUnitPrice(event.getTicketPrice());                   // price frozen at booking time
+        booking.setTotalAmount(Booking.calculateTotal(event.getTicketPrice(), quantity));
+        booking.setRequestKey(requestKey);
+        booking.setBookedAt(now);
+        booking.setStatus(free ? BookingStatus.CONFIRMED : BookingStatus.PENDING_PAYMENT);
+        booking.setHoldExpiresAt(free ? null : expiry(event, now));
+        booking.setPaidAt(free ? now : null);
+        insertWithUniqueReference(conn, booking);
+
+        // (3) claim the exact seats; fewer rows changed = someone took one => roll everything back
+        if (!seats.isEmpty() && seatDao.reserve(conn, eventId, booking.getId(), seats) != seats.size()) {
+            throw new ConflictException("SEATS_TAKEN", "One of the seats you picked was just taken. Please choose again.");
+        }
+
+        auditLogDao.insert(conn, userId, free ? "BOOKING_CONFIRMED" : "BOOKING_HELD", "BOOKING", booking.getId(),
+                booking.getReference() + " x" + quantity + (seats.isEmpty() ? "" : " (" + booking.getSeatLabels() + ")"), now);
+        Booking saved = bookingDao.findByReference(conn, booking.getReference()).orElseThrow();
+        if (free) confirmed(conn, saved, now);
+        activity.lowStock(conn, eventId, now);
+        return saved;
+    }
+
+    private void confirmed(Connection conn, Booking b, LocalDateTime now) throws SQLException {
+        activity.finishOffer(conn, b.getId());
+        activity.bookingNotice(conn, b, "Booking confirmed", "Your entry tickets are ready.", now);
+    }
+
+    // The event row is held until commit. An older group keeps its place if it cannot fit yet.
+    void offerWaiting(Connection c, long id, LocalDateTime now) throws SQLException {
+        Event e = eventDao.findByIdForUpdate(c, id).orElseThrow();
+        if (!e.isBookable(now)) return;
+        int left = e.getAvailableTickets();
+        for (var entry : activity.queue(c, id, left)) {
+            if (entry.quantity() > left) continue;
+            List<SeatLabel> seats = e.isReservedSeating()
+                    ? parseSeats(SeatPlanner.suggest(seatDao.seatMap(c, id, true), e.getSeatsPerRow(), entry.quantity()).seats())
+                    : List.of();
+            Booking b = reserve(c, e, entry.userId(), entry.quantity(), seats, UUID.randomUUID().toString(), now, true);
+            activity.offered(c, entry.id(), b.getId());
+            activity.bookingNotice(c, b, "Tickets available", "Held for you until "
+                    + b.getHoldExpiresAt().toLocalTime() + ". Open your booking to confirm.", now);
+            left -= entry.quantity();
+            if (left == 0) break;
+        }
+    }
+
+    public BookingView acceptFree(SessionUser user, String reference) {
+        return db.inTransaction(c -> {
+            Booking b = bookingDao.findByReferenceForUpdate(c, normalizeReference(reference))
+                    .filter(booking -> booking.getUserId() == user.id())
+                    .orElseThrow(() -> new BookingNotFoundException(reference));
+            LocalDateTime now = time.now();
+            if (b.getTotalAmount().signum() != 0 || !b.isPayable(now) || bookingDao.markPaid(c, b.getId(), now) != 1)
+                throw new InvalidBookingException("This free ticket offer is no longer available.");
+            confirmed(c, b, now);
+            auditLogDao.insert(c, user.id(), "BOOKING_CONFIRMED", "BOOKING", b.getId(), b.getReference(), now);
+            return toView(bookingDao.findByReference(c, b.getReference()).orElseThrow(), now, false);
+        });
     }
 
     /** Seat labels from the request: trimmed, upper-case, no duplicates, sorted A1, A2, B1... */
@@ -309,6 +374,7 @@ public class BookingService {
             expireOne(booking.getReference(), now);
             throw new InvalidBookingException("Your hold expired and the tickets were released. Please book again.");
         }
+        if (booking.getTotalAmount().signum() == 0) throw new InvalidBookingException("Accept this free offer on the booking page.");
         if (details == null) {
             throw ValidationException.forField("method", "Choose card or UPI.");
         }
@@ -336,7 +402,7 @@ public class BookingService {
             if (locked.getStatus() == BookingStatus.CONFIRMED) {
                 throw new ConflictException("ALREADY_PAID", "This booking is already paid and confirmed.");
             }
-            if (!locked.isPayable(now)) {
+            if (!locked.isPayable(time.now())) {
                 throw new InvalidBookingException("Your hold expired before the payment finished. Please book again.");
             }
             long paymentId = paymentDao.insert(conn, locked.getId(), Payment.Kind.CHARGE, Payment.Status.SUCCEEDED,
@@ -348,6 +414,7 @@ public class BookingService {
             auditLogDao.insert(conn, user.id(), "PAYMENT_SUCCEEDED", "BOOKING", locked.getId(),
                     locked.getReference() + " paid " + locked.getTotalAmount() + " via " + method, now);
             Booking paid = bookingDao.findByReference(conn, locked.getReference()).orElseThrow();
+            confirmed(conn, paid, now);
             List<PaymentView> payments = paymentDao.findForBooking(conn, paid.getId()).stream().map(PaymentView::from).toList();
             PaymentView payment = payments.stream().filter(p -> p.id() == paymentId).findFirst().orElseThrow();
             return new PaymentResult(toView(paid, now, false).withPayments(payments), payment,
@@ -357,14 +424,20 @@ public class BookingService {
 
     // ================================================================== hold expiry
 
-    /** Releases every hold whose payment window has passed. Called by HoldExpiryJob every 30 seconds. */
+    /** Processes a batch of holds whose payment window has passed. */
     public int expireStaleHolds() {
         LocalDateTime now = time.now();
         List<String> refs = db.query(conn -> bookingDao.findExpiredHolds(conn, now, 200));
         int expired = 0;
         for (String ref : refs) {
-            if (expireOne(ref, now)) {
-                expired++;
+            try {
+                if (expireOne(ref, now)) {
+                    expired++;
+                }
+            } catch (DatabaseUnavailableException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                log.warn("Could not expire booking hold {}. The sweep will continue.", ref, e);
             }
         }
         if (expired > 0) {
@@ -374,14 +447,21 @@ public class BookingService {
     }
 
     private boolean expireOne(String reference, LocalDateTime now) {
+        Optional<Booking> current = db.query(conn -> bookingDao.findByReference(conn, reference));
+        if (current.isEmpty()) return false;
         return db.inTransaction(conn -> {
+            eventDao.findByIdForUpdate(conn, current.get().getEventId()).orElseThrow();
             Booking b = bookingDao.findByReferenceForUpdate(conn, reference).orElse(null);
             if (b == null || b.getStatus() != BookingStatus.PENDING_PAYMENT || b.isPayable(now)) {
                 return false;
             }
-            bookingDao.markExpired(conn, b.getId());
-            eventDao.releaseTickets(conn, b.getEventId(), b.getQuantity());
-            seatDao.releaseForBooking(conn, b.getId());
+            if (bookingDao.markExpired(conn, b.getId()) != 1) {
+                return false;
+            }
+            releaseInventory(conn, b);
+            activity.finishOffer(conn, b.getId());
+            activity.bookingNotice(conn, b, "Hold expired", "The tickets were released.", now);
+            offerWaiting(conn, b.getEventId(), now);
             auditLogDao.insert(conn, null, "BOOKING_EXPIRED", "BOOKING", b.getId(),
                     b.getReference() + " x" + b.getQuantity() + " released (not paid in time)", now);
             return true;
@@ -418,6 +498,12 @@ public class BookingService {
                 bookingDao.count(conn, userId, eventId, q, f, now))).map(b -> toView(b, now, true));
     }
 
+    public PageResult<OverdueHoldView> listOverdueHolds(PageRequest page) {
+        LocalDateTime now = time.now();
+        return db.inTransaction(conn -> PageResult.of(bookingDao.listOverdueHolds(conn, now, page),
+                page, bookingDao.countOverdueHolds(conn, now)));
+    }
+
     public BookingView getAny(String reference) {
         Booking booking = loadAny(reference);
         return toView(booking, time.now(), true).withPayments(paymentsOf(booking));
@@ -449,8 +535,10 @@ public class BookingService {
         String reason = TextUtils.truncate(TextUtils.clean(reasonText), 255);
         String normalized = normalizeReference(reference);
         LocalDateTime now = time.now();
+        Booking current = loadAny(normalized);
         return db.inTransaction(conn -> {
-            // lock the booking row: a second cancel request waits here, then sees CANCELLED
+            eventDao.findByIdForUpdate(conn, current.getEventId()).orElseThrow();
+            // A second cancel request waits here, then sees CANCELLED.
             Booking booking = bookingDao.findByReferenceForUpdate(conn, normalized)
                     .orElseThrow(() -> new BookingNotFoundException(normalized));
             if (booking.getStatus() == BookingStatus.CANCELLED) {
@@ -492,14 +580,15 @@ public class BookingService {
         if (bookingDao.markCancelled(conn, booking.getId(), actorId, TextUtils.truncate(reason, 255), now) != 1) {
             return false;
         }
-        if (eventDao.releaseTickets(conn, booking.getEventId(), booking.getQuantity()) != 1) {
-            throw new IllegalStateException("Inventory for event " + booking.getEventId() + " is inconsistent");
-        }
-        seatDao.releaseForBooking(conn, booking.getId());
+        releaseInventory(conn, booking);
+        activity.finishOffer(conn, booking.getId());
+        activity.bookingNotice(conn, booking, wasPaid ? "Booking cancelled" : "Hold released", reason, now);
+        offerWaiting(conn, booking.getEventId(), now);
         if (wasPaid && booking.getTotalAmount().signum() > 0) {
             Optional<Payment> charge = paymentDao.findSuccessfulCharge(conn, booking.getId());
             if (charge.isPresent()) {
                 Payment c = charge.get();
+                activity.bookingNotice(conn, booking, "Refund issued", "Full refund of INR " + c.amount(), now);
                 paymentDao.insert(conn, booking.getId(), Payment.Kind.REFUND, Payment.Status.SUCCEEDED, c.amount(), c.method(),
                         c.cardBrand(), c.cardLast4(), c.upiHandle(), "RF-" + booking.getReference(), null, now);
             }
@@ -507,10 +596,22 @@ public class BookingService {
         return true;
     }
 
+    private void releaseInventory(Connection conn, Booking booking) throws SQLException {
+        if (eventDao.releaseTickets(conn, booking.getEventId(), booking.getQuantity()) != 1) {
+            throw new IllegalStateException("Inventory for event " + booking.getEventId() + " is inconsistent");
+        }
+        seatDao.releaseForBooking(conn, booking.getId());
+    }
+
     /** Used when an account is closed: cancels every upcoming active booking of that user. */
     int cancelUpcomingForUser(Connection conn, long userId, long actorId, String reason, LocalDateTime now) throws SQLException {
         int cancelled = 0;
-        for (Booking booking : bookingDao.findActiveUpcomingForUser(conn, userId, now)) {
+        activity.removeQueuedForUser(conn, userId);
+        List<Booking> upcoming = bookingDao.findActiveUpcomingForUser(conn, userId, now).stream()
+                .sorted(Comparator.comparingLong(Booking::getEventId)).toList();
+        for (Booking candidate : upcoming) {
+            eventDao.findByIdForUpdate(conn, candidate.getEventId()).orElseThrow();
+            Booking booking = bookingDao.findByReferenceForUpdate(conn, candidate.getReference()).orElseThrow();
             if (cancelLocked(conn, booking, actorId, reason, now)) {
                 cancelled++;
             }

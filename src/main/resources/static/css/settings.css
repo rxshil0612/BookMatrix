@@ -1,0 +1,120 @@
+.settings { max-width: 824px; }
+.settings .page-head p { margin: 6px 0 0; }
+.settings .card { padding: 24px; margin-bottom: 18px; }
+.settings h2 { margin: 0 0 8px; }
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  border: 0;
+  padding: 0;
+  margin: 18px 0 22px;
+  min-width: 0;
+}
+.theme-options label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 8px;
+  padding: 6px 6px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.theme-options label:hover { border-color: var(--brand); }
+.theme-options label:has(:checked) {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+.theme-options input { accent-color: var(--action); margin: 0 0 0 6px; width: 16px; height: 16px; }
+
+/* Miniature previews use the homepage artwork in each colour scheme. */
+.theme-preview {
+  grid-column: 1 / -1;
+  height: 96px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f8f8fb;
+  box-shadow: inset 0 0 0 1px #808ca428;
+}
+.theme-preview.dark { background: #19172a; }
+.theme-preview.system { background: linear-gradient(90deg, #f8f8fb 50%, #19172a 50%); }
+.theme-preview::before {
+  content: "";
+  display: block;
+  height: 52px;
+  margin-top: 15px;
+  background: linear-gradient(90deg, #191129 10%, transparent 80%),
+    url('/images/events/photos/monsoon-strings.jpg') center 40% / cover;
+}
+.theme-preview::after {
+  content: "";
+  display: block;
+  width: 25%;
+  height: 12px;
+  margin: 8px 0 0 8%;
+  background: #94a3b855;
+  border-radius: 3px;
+  box-shadow: 30px -55px 0 -4px #fff, 0 -37px 0 -2px #d3ff77, 4.6em 0 #94a3b855, 9.2em 0 #94a3b855;
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+  font-weight: 600;
+}
+.setting-row:last-child { padding-bottom: 0; }
+.setting-row small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+.setting-row select.input { width: auto; }
+.motion-switch {
+  appearance: none;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border-radius: 20px;
+  background: #758198;
+  padding: 3px;
+  cursor: pointer;
+}
+.motion-switch::before {
+  content: "";
+  display: block;
+  border-radius: 50%;
+  background: white;
+  height: 20px;
+  width: 20px;
+  transition: transform .15s;
+}
+.motion-switch:checked { background: var(--action); }
+.motion-switch:checked::before { transform: translateX(18px); }
+.search-defaults { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.search-defaults .field { min-width: 0; margin: 0; }
+#city-note:empty { display: none; }
+#retry-cities { align-self: flex-start; color: var(--brand); }
+#notification-preferences fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+#notification-save-status { margin: 10px 0 0; }
+#notification-save-status:empty { display: none; }
+#retry-notification-preferences { color: var(--brand); }
+#account-links .spread { justify-content: flex-start; gap: 12px 24px; font-size: 14px; }
+@media (max-width: 560px) {
+  .settings .card { padding: 16px; }
+  .theme-options { gap: 8px; }
+  .theme-options label { padding: 4px 4px 9px; gap: 7px 4px; font-size: 13px; }
+  .theme-options input { margin-left: 1px; width: 14px; height: 14px; }
+  .theme-preview { height: 68px; }
+  .theme-preview::before { margin-top: 10px; height: 36px; }
+  .theme-preview::after { margin-top: 5px; box-shadow: 2em 0 #94a3b855, 4em 0 #94a3b855; }
+  .search-defaults { grid-template-columns: 1fr; }
+  .setting-row { flex-wrap: wrap; }
+}
+@media (forced-colors: active) {
+  .motion-switch { appearance: auto; }
+  .motion-switch::before { display: none; }
+}

@@ -37,7 +37,7 @@ public class EventController {
 
     /**
      * Search/filter/sort/paginate. Recognised parameters: q, category, city, from, to,
-     * minPrice, maxPrice, status, featured, sort, page, size. Unknown parameters are ignored.
+     * minPrice, maxPrice, minTickets, status, featured, sort, page, size. Unknown parameters are ignored.
      */
     @GetMapping("/events")
     public ApiResponse<PageResult<EventView>> search(@RequestParam Map<String, String> params) {
@@ -52,7 +52,7 @@ public class EventController {
     /** Seat map of a reserved-seating event: which seats exist and which are taken (no customer details). */
     @GetMapping("/events/{id}/seats")
     public ApiResponse<SeatMapView> seats(@PathVariable long id) {
-        return ApiResponse.ok(bookingService.seatMap(id));
+        return ApiResponse.ok(bookingService.seatMap(id, false));
     }
 
     @GetMapping("/categories")

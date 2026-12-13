@@ -16,7 +16,8 @@ class PermissionsTest extends IntegrationTestBase {
 
     private static final List<String> ADMIN_GETS = List.of("/api/admin/dashboard", "/api/admin/events", "/api/admin/users",
             "/api/admin/bookings", "/api/admin/inventory", "/api/admin/activity", "/api/admin/data/events.csv",
-            "/api/admin/demos", "/api/admin/payments", "/api/admin/events/1/bookings");
+            "/api/admin/demos", "/api/admin/payments", "/api/admin/events/1/bookings",
+            "/api/admin/bookings/overdue-holds");
 
     @Test
     void anonymousUsersGet401OnProtectedApis() throws Exception {

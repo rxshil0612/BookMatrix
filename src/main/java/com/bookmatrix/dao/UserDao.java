@@ -3,6 +3,7 @@ package com.bookmatrix.dao;
 import com.bookmatrix.db.Dao;
 import com.bookmatrix.db.JdbcDao;
 import com.bookmatrix.db.SqlWhere;
+import com.bookmatrix.dto.Views.NotificationPreferences;
 import com.bookmatrix.model.AccountStatus;
 import com.bookmatrix.model.Role;
 import com.bookmatrix.model.User;
@@ -24,7 +25,8 @@ public class UserDao extends JdbcDao implements Dao<User, Long> {
 
     private static final String COLUMNS =
             "u.id, u.full_name, u.email, u.phone, u.password_hash, u.role, u.status, "
-          + "u.created_at, u.updated_at, u.last_login_at, u.deactivated_at";
+          + "u.created_at, u.updated_at, u.last_login_at, u.deactivated_at, "
+          + "EXISTS (SELECT 1 FROM user_preferences p WHERE p.user_id=u.id AND p.avatar_png IS NOT NULL) AS has_avatar";
 
     @Override
     public Optional<User> findById(Connection conn, Long id) throws SQLException {
@@ -49,6 +51,41 @@ public class UserDao extends JdbcDao implements Dao<User, Long> {
 
     public int updateProfile(Connection conn, long id, String fullName, String phone) throws SQLException {
         return update(conn, "UPDATE users SET full_name = ?, phone = ? WHERE id = ?", fullName, phone, id);
+    }
+
+    public Optional<byte[]> avatar(Connection conn, long id) throws SQLException {
+        return queryOne(conn, """
+                SELECT p.avatar_png FROM user_preferences p JOIN users u ON u.id=p.user_id
+                WHERE u.id=? AND u.status='ACTIVE' AND p.avatar_png IS NOT NULL
+                """, rs -> rs.getBytes(1), id);
+    }
+
+    public void saveAvatar(Connection conn, long id, byte[] png) throws SQLException {
+        update(conn, """
+                INSERT INTO user_preferences (user_id, avatar_png)
+                SELECT id, ? FROM users WHERE id=? AND status='ACTIVE'
+                ON DUPLICATE KEY UPDATE avatar_png=?
+                """, png, id, png);
+    }
+
+    public void removeAvatar(Connection conn, long id) throws SQLException {
+        update(conn, "UPDATE user_preferences SET avatar_png=NULL WHERE user_id=?", id);
+    }
+
+    public NotificationPreferences notificationPreferences(Connection conn, long id) throws SQLException {
+        return queryOne(conn, "SELECT event_reminders, low_stock_alerts FROM user_preferences WHERE user_id=?",
+                rs -> new NotificationPreferences(rs.getBoolean(1), rs.getBoolean(2)), id)
+                .orElse(new NotificationPreferences(true, true));
+    }
+
+    public void saveNotificationPreferences(Connection conn, long id, NotificationPreferences preferences)
+            throws SQLException {
+        update(conn, """
+                INSERT INTO user_preferences (user_id, event_reminders, low_stock_alerts)
+                SELECT id, ?, ? FROM users WHERE id=? AND status='ACTIVE'
+                ON DUPLICATE KEY UPDATE event_reminders=?, low_stock_alerts=?
+                """, preferences.eventReminders(), preferences.lowStockAlerts(), id,
+                preferences.eventReminders(), preferences.lowStockAlerts());
     }
 
     public int updatePassword(Connection conn, long id, String passwordHash) throws SQLException {
@@ -132,6 +169,7 @@ public class UserDao extends JdbcDao implements Dao<User, Long> {
         user.setUpdatedAt(dateTime(rs, "updated_at"));
         user.setLastLoginAt(dateTime(rs, "last_login_at"));
         user.setDeactivatedAt(dateTime(rs, "deactivated_at"));
+        user.setHasAvatar(rs.getBoolean("has_avatar"));
         return user;
     }
 }

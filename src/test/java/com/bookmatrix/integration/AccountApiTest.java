@@ -3,15 +3,68 @@ package com.bookmatrix.integration;
 import com.bookmatrix.model.Role;
 import com.bookmatrix.support.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Profile, password change and account closure. */
 class AccountApiTest extends IntegrationTestBase {
+    @Test
+    void profilePhotoPersistsPrivatelyAndCanBeReplacedOrRemoved() throws Exception {
+        Client member = newMember();
+        Client other = newMember();
+        String path = "/api/me/avatar";
+        doGet(member, "/api/me").andExpect(jsonPath("$.data.hasAvatar").value(false));
+        doGet(anonymous(), path).andExpect(status().isUnauthorized());
+        mvc.perform(multipart(path).file(photo(0xffa100)).session(member.session()))
+                .andExpect(status().isForbidden());
+        uploadPhoto(member, photo(0xffa100)).andExpect(status().isOk());
+        doGet(member, "/api/auth/session").andExpect(jsonPath("$.data.user.hasAvatar").value(true));
+        doGet(other, path).andExpect(status().isNotFound());
+        byte[] first = doGet(member, path).andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsByteArray();
+        BufferedImage normalized = ImageIO.read(new ByteArrayInputStream(first));
+        assertThat(normalized.getWidth()).isEqualTo(192);
+        assertThat(normalized.getHeight()).isEqualTo(192);
+
+        uploadPhoto(member, new MockMultipartFile("photo", "broken.png", "image/png", new byte[]{1, 2, 3}))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.fields.photo").exists());
+        doGet(member, path).andExpect(content().bytes(first));
+        uploadPhoto(member, photo(0x1133ff)).andExpect(status().isOk());
+        byte[] replacement = doGet(member, path).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(replacement).isNotEqualTo(first);
+        doDelete(member, path, null).andExpect(status().isOk());
+        doGet(member, path).andExpect(status().isNotFound());
+        doGet(member, "/api/me").andExpect(jsonPath("$.data.hasAvatar").value(false));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions uploadPhoto(Client member, MockMultipartFile photo)
+            throws Exception {
+        return mvc.perform(multipart("/api/me/avatar").file(photo).session(member.session())
+                .header("X-CSRF-Token", member.csrf()));
+    }
+
+    private static MockMultipartFile photo(int rgb) throws Exception {
+        var image = new BufferedImage(40, 24, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(20, 12, rgb);
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", bytes);
+        return new MockMultipartFile("photo", "photo.png", "image/png", bytes.toByteArray());
+    }
+
 
     @Test
     void profileUpdateAndValidation() throws Exception {

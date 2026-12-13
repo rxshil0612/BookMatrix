@@ -3,6 +3,7 @@ package com.bookmatrix.dao;
 import com.bookmatrix.db.JdbcDao;
 import com.bookmatrix.db.SqlWhere;
 import com.bookmatrix.dto.BookingFilter;
+import com.bookmatrix.dto.Views.OverdueHoldView;
 import com.bookmatrix.model.Booking;
 import com.bookmatrix.model.BookingStatus;
 import com.bookmatrix.model.EventStatus;
@@ -20,6 +21,9 @@ import java.util.Optional;
 /** All SQL for bookings. */
 @Repository
 public class BookingDao extends JdbcDao {
+
+    private static final String OVERDUE = " WHERE b.status = 'PENDING_PAYMENT' AND b.hold_expires_at <= ?";
+    private static final String OLDEST_HOLD_FIRST = " ORDER BY b.hold_expires_at, b.id";
 
     private static final String SELECT =
             "SELECT b.id, b.booking_ref, b.user_id, b.event_id, b.quantity, b.seat_labels, b.unit_price, b.total_amount, b.status, "
@@ -50,8 +54,23 @@ public class BookingDao extends JdbcDao {
 
     /** Pending bookings whose hold has run out (oldest first). */
     public List<String> findExpiredHolds(Connection conn, LocalDateTime now, int limit) throws SQLException {
-        return queryList(conn, "SELECT booking_ref FROM bookings WHERE status = 'PENDING_PAYMENT' AND hold_expires_at <= ? "
-                + "ORDER BY hold_expires_at LIMIT ?", rs -> rs.getString(1), now, limit);
+        return queryList(conn, "SELECT b.booking_ref FROM bookings b" + OVERDUE + OLDEST_HOLD_FIRST + " LIMIT ?",
+                rs -> rs.getString(1), now, limit);
+    }
+
+    public List<OverdueHoldView> listOverdueHolds(Connection conn, LocalDateTime now, PageRequest page) throws SQLException {
+        long offset = (page.page() - 1L) * page.size();
+        return queryList(conn, """
+                SELECT b.booking_ref, b.event_id, e.title, b.quantity, b.seat_labels, b.hold_expires_at
+                FROM bookings b JOIN events e ON e.id = b.event_id
+                """ + OVERDUE + OLDEST_HOLD_FIRST + " LIMIT ? OFFSET ?",
+                rs -> new OverdueHoldView(rs.getString("booking_ref"), rs.getLong("event_id"), rs.getString("title"),
+                        rs.getInt("quantity"), rs.getString("seat_labels"), dateTime(rs, "hold_expires_at")),
+                now, page.size(), offset);
+    }
+
+    public long countOverdueHolds(Connection conn, LocalDateTime now) throws SQLException {
+        return queryLong(conn, "SELECT COUNT(*) FROM bookings b" + OVERDUE, now);
     }
 
     public Optional<Booking> findByReference(Connection conn, String reference) throws SQLException {

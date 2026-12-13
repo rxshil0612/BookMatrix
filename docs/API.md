@@ -28,8 +28,15 @@ Access: **Public** = anyone · **Member** = logged in · **Admin** = role ADMIN.
 |---|---|---|---|---|---|
 | GET | `/api/me` | Member | – | `UserView` | 401 |
 | PATCH | `/api/me` | Member | `{fullName, phone}` (other keys ignored) | `UserView` | 400 |
+| GET | `/api/me/avatar` | Member | – | Private PNG image | 401, 404 if no photo |
+| POST | `/api/me/avatar` | Member | Multipart field `photo` (JPEG/PNG, up to 900 KB at the API) | message | 400 for invalid image, 413 for multipart limit |
+| DELETE | `/api/me/avatar` | Member | – | message | 401 |
+| GET | `/api/me/notification-preferences` | Member | – | `{eventReminders, lowStockAlerts}` | 401 |
+| PUT | `/api/me/notification-preferences` | Member | Both Boolean fields from the GET response | Saved preferences | 400 for missing fields |
 | PUT | `/api/me/password` | Member | `{currentPassword, newPassword, confirmPassword}` | message | 400 (wrong current, weak, mismatch, same as old) |
 | DELETE | `/api/me` | Member | `{password, confirmation:"DELETE"}` | `{outcome: DELETED\|DEACTIVATED, bookingsCancelled}` | 400, 409 `LAST_ADMIN` |
+
+`UserView.hasAvatar` tells the UI whether to request the photo. The browser can prepare a JPEG or PNG of up to 10 MB before sending a smaller file. Both optional notification types default to on. The preferences affect future alerts.
 
 `UserView` = `{id, fullName, email, phone, role, status, createdAt, lastLoginAt}`. It never contains a password or hash.
 
@@ -38,7 +45,7 @@ Access: **Public** = anyone · **Member** = logged in · **Admin** = role ADMIN.
 | Method | Endpoint | Access | Params | Success | Errors |
 |---|---|---|---|---|---|
 | GET | `/api/home` | Public | – | `{featured[], upcoming[], categories[], cities[], upcomingCount}` | – |
-| GET | `/api/events` | Public | `q, category(id), city, from, to (YYYY-MM-DD), minPrice, maxPrice, status, featured, sort, page, size` | `PageResult<EventView>` | 400 bad number/date/range |
+| GET | `/api/events` | Public | `q, category(id), city, from, to (YYYY-MM-DD), minPrice, maxPrice, minTickets (1-10), status, featured, sort, page, size` | `PageResult<EventView>` | 400 bad number/date/range |
 | GET | `/api/events/{id}` | Public | – | `EventView` | 404 (also for archived events) |
 | GET | `/api/categories` | Public | – | `[{id, name, slug, description}]` | – |
 | GET | `/api/cities` | Public | – | `["Pune", ...]` | – |
@@ -62,9 +69,15 @@ Access: **Public** = anyone · **Member** = logged in · **Admin** = role ADMIN.
 | POST | `/api/bookings/{ref}/cancel` | Member | `{reason?}` | `BookingView` (CANCELLED) | 404, 409 already cancelled or within 2 h of start |
 | GET | `/api/bookings/{ref}/receipt` | Member (admins: any) | – | `text/plain` attachment | 404 |
 
-`BookingView` = `{id, reference, eventId, eventTitle, eventStartsAt, eventEndsAt, eventStatus, venueName, city, quantity, unitPrice, totalAmount, status, bookedAt, cancelledAt, cancelledByName, cancellationReason, cancellable, cancellationBlockReason, eventPast, userId*, userName*, userEmail*}` (*filled in admin responses only)
+`BookingView` = `{id, reference, eventId, eventTitle, eventStartsAt, eventEndsAt, eventStatus, venueName, city, quantity, seatLabels, unitPrice, totalAmount, status, bookedAt, holdExpiresAt, paidAt, payable, cancelledAt, cancelledByName, cancellationReason, cancellable, cancellationBlockReason, cancellationDeadline, eventPast, userId*, userName*, userEmail*, payments}` (*filled in admin responses only). `cancellationDeadline` is calculated from the configured cutoff; the server still checks eligibility when a cancellation is submitted.
+
+### Availability for groups
+
+`GET /api/events?minTickets=4` returns future scheduled events with at least four tickets remaining. The filter uses the configured booking limit (default 10). It excludes seats on hold and applies before counting and pagination. It cannot guarantee adjacent seats. Availability is checked again at booking time.
 
 ## Admin: dashboard and monitoring
+
+Dashboard sales and category totals count confirmed tickets. The inventory field `ticketsSold` is the stored allocation counter, including unexpired or unreleased holds. Compare it with `confirmedTickets + heldTickets`.
 
 | Method | Endpoint | Params | Returns |
 |---|---|---|---|
@@ -78,18 +91,22 @@ Revenue = sum of `total_amount` over CONFIRMED bookings (a booking counts as pai
 
 | Method | Endpoint | Body / params | Success | Errors |
 |---|---|---|---|---|
-| GET | `/api/admin/events` | public filters + `archived=EXCLUDE\|ONLY\|INCLUDE`; status defaults to ALL | `PageResult<EventView>` | 400 |
-| GET | `/api/admin/events/{id}` | – | `EventView` (archived included) | 404 |
-| POST | `/api/admin/events` | `EventForm` | `201 EventView` | 400 fields, 409 `DUPLICATE_EVENT` |
-| PUT | `/api/admin/events/{id}` | `EventForm` | `EventView` | 400, 404, 409 `CAPACITY_BELOW_SOLD`, 409 `EVENT_LOCKED` (cancelled/completed) |
+| GET | `/api/admin/events` | public filters, `status=DRAFT`, and `archived=EXCLUDE\|ONLY\|INCLUDE`. Default status is ALL. | `PageResult<EventView>` | 400 |
+| GET | `/api/admin/events/{id}` | – | `EventView` including drafts and archived events | 404 |
+| GET | `/api/admin/events/{id}/seats` | – | Seat map, including reserved-seating drafts | 404 |
+| POST | `/api/admin/events` | `EventForm`, optional `draft=true` query parameter | `201 EventView` | 400 fields, 409 `DUPLICATE_EVENT` |
+| PUT | `/api/admin/events/{id}` | `EventForm`, optional `draft=true` to require the event to still be a draft | `EventView` | 400, 404, 409 `CAPACITY_BELOW_SOLD`, `EVENT_LOCKED`, or `DRAFT_CHANGED` |
+| POST | `/api/admin/events/{id}/publish` | – | Published `EventView` | 404, 409 `NOT_DRAFT` or `DRAFT_START_PASSED` |
 | PATCH | `/api/admin/events/{id}/featured` | `{featured: true\|false}` | `EventView` | 400, 404 |
 | POST | `/api/admin/events/{id}/cancel` | `{reason?}` | `{event, bookingsCancelled, message}`; every booking refunded | 404, 409 already cancelled or completed |
-| DELETE | `/api/admin/events/{id}` | – | `{outcome: DELETED\|ARCHIVED}` | 404, 409 `HAS_ACTIVE_BOOKINGS` (cancel first), 409 already archived |
+| DELETE | `/api/admin/events/{id}` | Optional `draft=true` to require the event to still be a draft | `{outcome: DELETED\|ARCHIVED}` | 404, 409 `HAS_ACTIVE_BOOKINGS`, `DRAFT_CHANGED`, or already archived |
 | POST | `/api/admin/events/{id}/restore` | – | `EventView` | 409 not archived |
 | GET | `/api/admin/events/{id}/bookings` | `q, status, page, size` | `PageResult<BookingView>` | 404 |
 | POST | `/api/admin/categories` | `{name, description?}` | `201 Category` | 400, 409 duplicate |
 
 `EventForm` = `{title (3-150), description (10-5000), categoryId, venueName, city, venueAddress?, startsAt, endsAt ("2027-01-15T19:30"), ticketPrice (0-1,000,000, ≤2 decimals), capacity (1-100,000), imageUrl? (http(s) or /images/...), featured?}`. The start must be in the future when set or changed, the end must be after the start, and an event lasts at most 30 days.
+
+Drafts use the same required event fields and stay private until publication. Publishing checks the start time again. Draft venue addresses are staged separately and applied to the shared venue record at publication. CSV imports preserve rows marked `DRAFT` in the optional status column.
 
 ## Admin: users
 
@@ -108,6 +125,7 @@ Revenue = sum of `total_amount` over CONFIRMED bookings (a booking counts as pai
 | Method | Endpoint | Body / params | Success | Errors |
 |---|---|---|---|---|
 | GET | `/api/admin/bookings` | `q` (reference, customer, email, event), `status`, `eventId`, `page`, `size` | `PageResult<BookingView>` | – |
+| GET | `/api/admin/bookings/overdue-holds` | `page`, `size` | `PageResult<OverdueHoldView>` with booking reference, event, ticket quantity, seats and payment deadline | – |
 | GET | `/api/admin/bookings/{ref}` | – | `BookingView` | 404 |
 | POST | `/api/admin/bookings/{ref}/cancel` | `{reason?}` | `BookingView`; same transaction rules as the customer path, allowed until the event ends | 404, 409 |
 
@@ -115,6 +133,7 @@ Revenue = sum of `total_amount` over CONFIRMED bookings (a booking counts as pai
 
 | Method | Endpoint | Body | Success | Errors |
 |---|---|---|---|---|
+| GET | `/api/admin/data/sample-events.csv` | - | Upcoming sample schedule, UTF-8 CSV. Downloading does not insert rows. | - |
 | GET | `/api/admin/data/events.csv` | – | `text/csv` download | – |
 | GET | `/api/admin/data/bookings.csv` | – | `text/csv` download | – |
 | POST | `/api/admin/data/import/events` | `multipart/form-data`, field `file` (.csv, UTF-8, ≤1 MB, ≤1000 rows) | `{rowsRead, imported, skipped, errors[{line, message}]}` | 400 empty, wrong extension, malformed, missing columns, header only, not UTF-8; 413 too large |

@@ -1,50 +1,58 @@
-# 3–5 minute demo script
+# BookMatrix CE4 demonstration
 
-## Before the demo (5 minutes earlier)
-1. Start MySQL, then the app: `mvn spring-boot:run`. Wait for `Started BookMatrixApplication`.
-2. If the site has no events: log in as admin → **Import & export** → upload `data/sample-events.csv`.
-3. Open two browser windows:
-   - **Window A** (normal): `http://localhost:8080`
-   - **Window B** (private/incognito): logged in as admin (email and password from your `.env`: `BOOKMATRIX_ADMIN_EMAIL` / `BOOKMATRIX_ADMIN_PASSWORD`).
-4. Have a terminal ready in the project folder.
+**Programming in Java · 25CSE0202 · 14–18 December 2026 · 25 marks**
 
----
+Use this as a rehearsal plan. Each member should be able to change a rule, predict the effect, and explain a test in their own words.
 
-## 0:00 – 0:30 · Introduction (Window A, home page)
-**Say:** "BookMatrix is an event booking platform built in Java with Spring Boot, plain JDBC and MySQL. Everything you see comes from the database. The architecture is layered: controllers, services, DAOs and MySQL."
-**Show:** featured events, the "Coming up" list, the category chips with live counts.
+## Before presenting
 
-## 0:30 – 1:15 · Discovery (Window A)
-1. Click **Events**. Type `music` in Search, choose a **City**, set **Sort by → Price: low to high**.
-2. **Say:** "Search and filters run as parameterised SQL. Sort options are enums mapped to fixed SQL, so injection isn't possible. Results are paginated."
-3. Click an event. **Say:** "Status like *Upcoming* or *Sold out* is computed from dates and inventory, so it can never contradict the data."
-**Java concepts:** PreparedStatement and parameter binding, enums, `Event implements Comparable`.
+1. Follow [the setup guide](../README.md) and check that [health](http://localhost:8080/api/health) reports both the app and database as UP.
+2. Use separate browser profiles for an administrator and a member. Only use test accounts. Keep credentials off the projector.
+3. In **Admin → Import & export**, download the sample CSV. On an empty installation, upload it and expect 14 imports. Upload the same file again to demonstrate duplicate handling. Skip this step on a populated shared database.
+4. In **Admin → Events**, create a future Music event called **Campus Quartet** with reserved seating, one row of four seats, ₹250 per ticket, starting at least three days from now. Use a unique venue and a description. Sign in as a member in the other profile.
+5. Note the starting dashboard totals. The changes below assume no other purchases occur during the demo.
 
-## 1:15 – 2:30 · Register, book, cancel (Window A)
-1. **Create account** → register `demo1@example.com` / `demo1234` → log in.
-2. Open an event → press **+** twice → **Review booking** → **Confirm booking**.
-3. **Say:** "Confirming runs one database transaction: lock the event row with SELECT FOR UPDATE, an atomic UPDATE that only succeeds if `tickets_sold + 3 <= capacity`, insert the booking, then commit. If anything fails it rolls back. A CHECK constraint makes overselling impossible even with a bug."
-4. Point at the reference (`BM…`) and the availability bar dropping by 3.
-5. **View booking** → **Download receipt** (built with StringBuilder) → **Cancel booking** → give a reason → confirm.
-6. **Say:** "Cancellation is guarded by `WHERE status='CONFIRMED'`, so tickets are released exactly once, even if the button is clicked twice."
-**Java concepts:** JDBC transactions (commit/rollback), custom exceptions (`InsufficientTicketsException`), StringBuilder.
+## Five-minute walkthrough
 
-## 2:30 – 3:30 · Admin (Window B)
-1. **Dashboard**: "every figure is a live SQL aggregate; best sellers and the category breakdown use the Stream API (`sorted`, `limit`, `groupingBy` into a TreeMap)."
-2. **Events → New event**: fill in quickly and save. Then **Edit** and try capacity `0` → show the inline validation message.
-3. **Inventory**: "'Sold' is the stored counter; 'From bookings' is recomputed from confirmed bookings. They must match, and they do."
-4. **Users**: search for `demo1`, open it, show booking history and the **Deactivate** button (don't press it unless you want to show it).
-**Java concepts:** Streams and lambdas, Collections (TreeMap, LinkedHashMap for validation errors), role-based access checked on the server.
+| Time | Action | What to point out |
+|---|---|---|
+| 0:00–0:45 | Search for Campus Quartet with 4 tickets on the home page. | The group filter checks remaining capacity before pagination. It cannot guarantee adjacent seats. |
+| 0:45–1:30 | Choose A1 and A2, continue, then proceed to pay. Pause on checkout. | A ten-minute hold blocks those seats. Refresh admin inventory and search for 4 again in a separate tab. The event no longer matches. |
+| 1:30–2:15 | Choose UPI. Try `fail@upi` first, then `demo@bank`. Approve each in the simulation. | A decline leaves the hold available for retry. Success shows a booking reference and receipt. No money or phone request is involved. |
+| 2:15–3:00 | Refresh dashboard and inventory. Open the receipt. | Confirmed sales rise by 2 and revenue by ₹500. The hold count drops by 2. Inventory stays allocated. |
+| 3:00–3:45 | Use **View booking → Cancel booking**, confirm, then repeat the four-ticket search. | The event returns. Revenue is back to baseline. The simulated refund total rises by ₹500. |
+| 3:45–5:00 | Show the seat reservation query and the test with two simultaneous A1 requests. | One request gets HTTP 201 and the other gets 409. Explain why the database must arbitrate even if the seat looked available in both browsers. |
 
-## 3:30 – 4:30 · Java syllabus live (Window B → Java Lab)
-1. Click **Race conditions and synchronization**. **Say:** "Two users try to buy the last ticket. Without a lock both succeed and we are oversold (-1). The synchronized method, synchronized block and AtomicInteger versions are all correct. The real app uses database locks, because `synchronized` only protects one JVM."
-2. Click **Producer-consumer**: "a bounded queue with `wait()` and `notifyAll()` in guarded `while` loops; threads stop cleanly with `close()`."
-3. (If asked) **Thread basics**: shows all six thread states; **JDBC step by step**: DriverManager, Statement vs PreparedStatement, commit and rollback.
+### Expected values for Campus Quartet
 
-## 4:30 – 5:00 · Security and testing (terminal)
-1. In Window A, log in as the normal user and visit `/admin/index.html` → you are redirected away. **Say:** "Admin APIs return 403 for normal users; this is enforced on the server."
-2. Terminal: `mvn test` (or show `docs/TEST_REPORT.md`). **Say:** "145 JUnit tests including 30 threads racing for 10 tickets against real MySQL, plus 24 Playwright tests in a real Chrome browser, including seat selection and payment."
+| State | Confirmed | Held | Unallocated | Revenue |
+|---|---:|---:|---:|---:|
+| Created | 0 | 0 | 4 | ₹0 |
+| At checkout or after decline | 0 | 2 | 2 | ₹0 |
+| Paid | 2 | 0 | 2 | ₹500 |
+| Cancelled | 0 | 0 | 4 | ₹0 |
 
-### If something goes wrong
-- A page shows "database unavailable": MySQL stopped. Run `brew services start mysql` (or start it from System Settings → MySQL); the app reconnects by itself.
-- You forgot the admin password: it's `BOOKMATRIX_ADMIN_PASSWORD` in `.env`.
+## Where to look in the code
+
+All Java paths below start at `src/main/java/com/bookmatrix/`.
+
+- **Search** — `service/EventService.parseCriteria` parses an optional Integer and rejects invalid group sizes. `dao/EventDao.buildWhere` builds the parameterised conditions used by both search and count.
+- **Concurrency** — `service/BookingService.book` locks the event row. `dao/EventDao.reserveTickets` checks capacity. `dao/SeatDao.reserve` updates only unclaimed seats. A partial claim causes `db/Database.inTransaction` to roll back the booking and counter together.
+- **Polymorphism** — `payment/PaymentGateway` defines the payment contract. `DemoPaymentGateway` implements the classroom simulation. The browser OTP is illustrative.
+- **Streams** — `dao/StatsDao.inventory` separates held from confirmed quantities. `analytics/EventAnalytics.confirmedByCategory` groups the latter into a TreeMap. Explain why the stored allocation counter would overstate actual sales.
+- **File handling** — `fileio/SampleEvents` shifts dates by whole weeks. `DataTransferService` checks column names and uses a HashSet for duplicate rows. `CsvParser` handles descriptions with commas and newlines.
+
+## What the team must complete
+
+| CE4 component | Marks | Evidence to prepare |
+|---|---:|---|
+| Functionality and integration | 7 | Perform the full customer and administrator journey above. |
+| Reliability, testing and code quality | 4 | Show the current test result, a rejected input and how a failure is handled. |
+| Repository, documentation and readiness | 4 | Verify the GitHub link and setup from a fresh clone. Retain real commits and review history. |
+| Demonstration and explanation | 4 | Rehearse within the available time. Predict the numbers before refreshing. |
+| Technical understanding and decisions | 4 | Trace one action through HTTP, Java, JDBC and MySQL. Explain a trade-off. |
+| Communication and individual understanding | 2 | Each person explains a change they personally implemented and the evidence for it. |
+
+The circular gives a standard team size of 3–4 members. The BookMatrix team reports receiving approval to work as a pair. Attendance and significant personal contribution still matter for each student. Each member should be able to show a substantive change they implemented and tested, explain their decisions, and point to their actual development history.
+
+Before submission, confirm the correct GitHub repository contains the team's work and no secrets, generated builds or private backups. Submit its URL through the [official form](https://forms.gle/n6YipDZ6c246JEuA8). The evaluation window is not a stated form deadline.

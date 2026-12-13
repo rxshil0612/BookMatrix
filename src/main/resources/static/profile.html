@@ -5,18 +5,39 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Profile — BookMatrix</title>
   <link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+  <script src="/js/preferences.js"></script>
   <link rel="stylesheet" href="/css/app.css?v=2026112505">
-  <script type="module" src="/js/pages/profile.js?v=2026112505"></script>
+  <script type="module" src="/js/pages/profile.js?v=20261213"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header id="site-header" class="site-header"></header>
   <main id="main" tabindex="-1">
     <div class="container" style="max-width:760px">
-      <div class="page-head"><p class="eyebrow">Account</p><h1>Your profile</h1></div>
+      <div class="page-head spread"><div><p class="eyebrow">Account</p><h1>Your profile</h1></div>
+        <a href="/settings.html" class="btn btn-secondary">Settings</a>
+      </div>
       <section class="card" aria-labelledby="acct-h">
-        <h2 id="acct-h">Account</h2>
+        <div class="account-head">
+          <span class="account-avatar" aria-hidden="true"></span>
+          <div><h2 id="acct-h">Account</h2><strong id="account-name"></strong></div>
+        </div>
         <dl class="kv" id="account-info"><dt>Loading…</dt><dd></dd></dl>
+      </section>
+      <section class="card profile-photo" aria-labelledby="photo-h">
+        <h2 id="photo-h">Profile photo</h2>
+        <form id="avatar-form">
+          <div class="field">
+            <label for="photo">Choose a photo</label>
+            <input class="input" type="file" id="photo" name="photo" accept="image/jpeg,image/png,.jpg,.jpeg,.png" aria-describedby="photo-help">
+            <small class="muted" id="photo-help">JPEG or PNG, up to 10 MB. The middle of the photo is cropped to fit the circle. Only you can see your photo.</small>
+          </div>
+          <div class="profile-photo-actions">
+            <button class="btn" id="save-photo" type="submit" disabled>Upload photo</button>
+            <button class="btn btn-secondary" id="remove-photo" type="button" hidden>Remove photo</button>
+          </div>
+          <p class="small" id="photo-status" role="status"></p>
+        </form>
       </section>
       <section class="card" style="margin-top:20px" aria-labelledby="details-h">
         <h2 id="details-h">Your details</h2>

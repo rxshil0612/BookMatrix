@@ -4,6 +4,7 @@ import com.bookmatrix.dto.Requests;
 import com.bookmatrix.dto.Views.BookingConfirmation;
 import com.bookmatrix.dto.Views.BookingView;
 import com.bookmatrix.dto.Views.PaymentResult;
+import com.bookmatrix.model.Payment;
 import com.bookmatrix.security.SessionUser;
 import com.bookmatrix.service.BookingService;
 import com.bookmatrix.util.ApiResponse;
@@ -65,9 +66,12 @@ public class BookingController {
     public ApiResponse<BookingView> cancel(SessionUser user, @PathVariable String reference,
                                            @RequestBody(required = false) Requests.CancelBooking body) {
         BookingView cancelled = bookingService.cancelMine(user, reference, body);
-        return ApiResponse.ok(cancelled, cancelled.paidAt() != null
-                ? "Booking cancelled. Your tickets were released and the full amount was refunded."
-                : "Hold released. Nothing was charged.");
+        boolean refunded = cancelled.payments().stream()
+                .anyMatch(payment -> payment.kind() == Payment.Kind.REFUND && payment.status() == Payment.Status.SUCCEEDED);
+        String message = refunded ? "Booking cancelled. Your tickets were released and the full amount was refunded."
+                : cancelled.paidAt() == null ? "Hold released. Nothing was charged."
+                : "Booking cancelled. Your tickets were released.";
+        return ApiResponse.ok(cancelled, message);
     }
 
     /** Plain-text receipt built with StringBuilder, downloaded as a .txt file. */

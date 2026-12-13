@@ -4,19 +4,13 @@ import com.bookmatrix.analytics.EventAnalytics;
 import com.bookmatrix.config.BookMatrixProperties;
 import com.bookmatrix.dao.AuditLogDao;
 import com.bookmatrix.dao.BookingDao;
-import com.bookmatrix.dao.EventDao;
 import com.bookmatrix.dao.StatsDao;
 import com.bookmatrix.db.Database;
-import com.bookmatrix.dto.ArchiveFilter;
 import com.bookmatrix.dto.BookingFilter;
-import com.bookmatrix.dto.EventLifecycleFilter;
-import com.bookmatrix.dto.EventSearchCriteria;
-import com.bookmatrix.dto.EventSort;
 import com.bookmatrix.dto.Views.AuditView;
 import com.bookmatrix.dto.Views.BookingView;
 import com.bookmatrix.dto.Views.Dashboard;
 import com.bookmatrix.dto.Views.TopEvent;
-import com.bookmatrix.model.Event;
 import com.bookmatrix.util.PageRequest;
 import com.bookmatrix.util.TimeProvider;
 import org.springframework.stereotype.Service;
@@ -39,17 +33,15 @@ public class DashboardService {
     private final Database db;
     private final StatsDao statsDao;
     private final BookingDao bookingDao;
-    private final EventDao eventDao;
     private final AuditLogDao auditLogDao;
     private final TimeProvider time;
     private final int cutoffHours;
 
-    public DashboardService(Database db, StatsDao statsDao, BookingDao bookingDao, EventDao eventDao,
+    public DashboardService(Database db, StatsDao statsDao, BookingDao bookingDao,
                             AuditLogDao auditLogDao, TimeProvider time, BookMatrixProperties properties) {
         this.db = db;
         this.statsDao = statsDao;
         this.bookingDao = bookingDao;
-        this.eventDao = eventDao;
         this.auditLogDao = auditLogDao;
         this.time = time;
         this.cutoffHours = properties.cancellationCutoffHours();
@@ -57,7 +49,8 @@ public class DashboardService {
 
     public Dashboard build() {
         LocalDateTime now = time.now();
-        return db.query(conn -> {
+        // All dashboard panels read the same MySQL snapshot during a checkout.
+        return db.inTransaction(conn -> {
             Map<String, Long> counts = new LinkedHashMap<>(statsDao.fixedTotals(conn));
             counts.putAll(statsDao.timeBasedTotals(conn, now));
             BigDecimal revenue = statsDao.confirmedRevenue(conn);
@@ -66,21 +59,19 @@ public class DashboardService {
             BigDecimal average = confirmed == 0 ? BigDecimal.ZERO
                     : revenue.divide(BigDecimal.valueOf(confirmed), 2, RoundingMode.HALF_UP);
 
-            var inventory = statsDao.inventory(conn, false);
+            var allRows = statsDao.inventory(conn, true);
+            var inventory = allRows.stream().filter(row -> !row.archived()).toList();
             List<TopEvent> top = EventAnalytics.topSelling(inventory, 5).stream()
-                    .map(r -> new TopEvent(r.eventId(), r.title(), r.ticketsSold(), r.capacity(), r.revenue()))
+                    .map(r -> new TopEvent(r.eventId(), r.title(), r.confirmedTickets(), r.capacity(), r.revenue()))
                     .toList();
 
-            EventSearchCriteria all = new EventSearchCriteria(null, null, null, null, null, null, null,
-                    EventLifecycleFilter.ALL, ArchiveFilter.EXCLUDE, false, EventSort.DATE_ASC);
-            List<Event> events = eventDao.search(conn, all, new PageRequest(1, 10_000), now);
-            Map<String, Integer> byCategory = EventAnalytics.ticketsByCategory(events);
+            var byCategory = EventAnalytics.confirmedByCategory(inventory);
 
             List<BookingView> recent = bookingDao.search(conn, null, null, null, BookingFilter.ALL,
                     new PageRequest(1, 6), now).stream()
                     .map(b -> BookingView.from(b, now, cutoffHours, true)).toList();
             List<AuditView> activity = auditLogDao.recent(conn, 10, null, null).stream().map(AuditView::from).toList();
-            int inconsistent = (int) EventAnalytics.countInconsistent(statsDao.inventory(conn, true));
+            int inconsistent = (int) EventAnalytics.countInconsistent(allRows);
             return new Dashboard(counts, revenue, refunded, average, top, byCategory, recent, activity,
                     inconsistent, now);
         });

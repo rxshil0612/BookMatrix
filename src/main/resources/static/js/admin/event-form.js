@@ -4,6 +4,7 @@ import { initAdmin } from './shell.js?v=2026112505';
 await initAdmin('events');
 const id = Number(param('id')) || null;
 const form = $('#event-form');
+let editingDraft = false;
 
 /** Shows the row/seat inputs for reserved seating and keeps capacity = rows x seats. */
 function syncSeating() {
@@ -32,12 +33,16 @@ async function init() {
     form.elements.endsAt.value = localValue(end);
     form.elements.startsAt.min = localValue(new Date());
     syncSeating();
+    $('#save-btn').disabled = false;
+    $('#save-draft').hidden = false;
+    $('#draft-note').hidden = false;
     return;
   }
   const { data: e } = await api(`/api/admin/events/${id}`);
   document.title = `Edit ${e.title} — BookMatrix Admin`;
-  $('#form-title').textContent = 'Edit event';
-  $('#save-btn').textContent = 'Save changes';
+  editingDraft = e.status === 'DRAFT';
+  $('#form-title').textContent = editingDraft ? 'Edit draft' : 'Edit event';
+  $('#save-btn').textContent = editingDraft ? 'Save draft' : 'Save changes';
   $('#cancel-link').href = `/admin/event.html?id=${id}`;
   form.elements.title.value = e.title;
   form.elements.description.value = e.description;
@@ -67,6 +72,8 @@ async function init() {
   if (['CANCELLED', 'COMPLETED'].includes(e.displayStatus)) {
     form.insertAdjacentHTML('afterbegin', String(html`<div class="alert alert-warn">This event is ${e.displayStatusLabel.toLowerCase()} and can no longer be edited.</div>`));
     [...form.elements].forEach(el => { el.disabled = true; });
+  } else {
+    $('#save-btn').disabled = false;
   }
 }
 
@@ -75,7 +82,7 @@ function localValue(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-handleForm(form, async values => {
+handleForm(form, async (values, currentForm, button) => {
   const body = {
     title: values.title, description: values.description,
     categoryId: values.categoryId ? Number(values.categoryId) : null,
@@ -89,9 +96,9 @@ handleForm(form, async values => {
     seatsPerRow: form.elements.seatsPerRow.value === '' ? null : Number(form.elements.seatsPerRow.value),
   };
   if (body.seatingType !== 'RESERVED') { body.seatRows = null; body.seatsPerRow = null; }
-  const res = id
-    ? await api(`/api/admin/events/${id}`, { method: 'PUT', body })
-    : await api('/api/admin/events', { method: 'POST', body });
+  const path = id ? `/api/admin/events/${id}` : '/api/admin/events';
+  const draft = editingDraft || button.id === 'save-draft';
+  const res = await api(path + (draft ? '?draft=true' : ''), { method: id ? 'PUT' : 'POST', body });
   toast(res.message);
   location.href = `/admin/event.html?id=${res.data.id}&saved=1`;
 });

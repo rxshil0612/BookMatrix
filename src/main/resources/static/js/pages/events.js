@@ -1,9 +1,23 @@
 import { $, $$, html, api, qs, renderLayout, eventRow, emptyState, errorState, skeletonRows,
-  renderPagination, debounce, wireImages, plural, formatDate, formatMoney } from '../core.js?v=2026112505';
+  renderPagination, debounce, wireImages, plural, formatDate, formatMoney, icon } from '../core.js?v=2026112505';
 
 await renderLayout({ active: 'events' });
 const form = $('#filters');
-const FIELDS = ['q', 'category', 'city', 'status', 'from', 'to', 'minPrice', 'maxPrice', 'sort'];
+const viewButtons = $$('[data-view]');
+function setView(view) {
+  $('#results').classList.toggle('list-view', view === 'list');
+  viewButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === view)));
+}
+viewButtons.forEach(button => {
+  const view = button.dataset.view;
+  button.innerHTML = icon(view === 'grid' ? 'layout-grid' : 'list');
+  button.addEventListener('click', () => {
+    setView(view);
+    try { sessionStorage.setItem('events-view', view); } catch { /* Private browsing */ }
+  });
+});
+try { setView(sessionStorage.getItem('events-view') === 'list' ? 'list' : 'grid'); } catch { setView('grid'); }
+const FIELDS = ['q', 'category', 'city', 'minTickets', 'status', 'from', 'to', 'minPrice', 'maxPrice', 'sort'];
 const STATUS_LABELS = { AVAILABLE: 'Tickets available', SOLD_OUT: 'Sold out', LIVE: 'Happening now',
   COMPLETED: 'Completed', CANCELLED: 'Cancelled', ALL: 'All statuses' };
 const SORT_LABELS = { DATE_DESC: 'Latest first', PRICE_ASC: 'Cheapest first', PRICE_DESC: 'Priciest first', POPULAR: 'Most booked' };
@@ -71,6 +85,7 @@ function renderActiveFilters() {
   if (f.q.value.trim()) chips.push(['q', `“${f.q.value.trim()}”`]);
   if (f.category.value) chips.push(['category', f.category.selectedOptions[0]?.text || 'Category']);
   if (f.city.value) chips.push(['city', f.city.value]);
+  if (f.minTickets.value) chips.push(['minTickets', plural(Number(f.minTickets.value), 'ticket') + ' needed']);
   if (f.from.value || f.to.value) {
     const label = f.from.value && f.to.value
       ? (f.from.value === f.to.value ? formatDate(f.from.value) : `${formatDate(f.from.value, { day: 'numeric', month: 'short' })} – ${formatDate(f.to.value, { day: 'numeric', month: 'short' })}`)
@@ -108,23 +123,32 @@ async function search(pushState = true, force = false) {
   lastKey = key;
   renderQuickDates();
   renderActiveFilters();
-  if (pushState) history.replaceState(null, '', `/events.html${qs({ ...params, page: page > 1 ? page : '' })}`);
+  if (pushState) {
+    const query = qs({ ...params, page: page > 1 ? page : '' });
+    // An explicitly cleared search must stay clear on refresh.
+    const { city, tickets } = window.bookMatrixPreferences.current;
+    history.replaceState(null, '', '/events.html' + (query || (city || tickets ? '?status=UPCOMING' : '')));
+  }
   const mine = ++requestId;      // ignore responses that arrive after a newer search started
   $('#results').innerHTML = skeletonRows(5);
   $('#result-count').textContent = 'Searching…';
   try {
-    const { data } = await api(`/api/events${qs({ ...params, page, size: 10 })}`);
+    const { data } = await api(`/api/events${qs({ ...params, page, size: 12 })}`);
     if (mine !== requestId) return;
     $('#result-count').textContent = plural(data.totalItems, 'event') + (data.totalItems ? ' found' : '');
     const filtered = $('#active-filters').children.length > 0;
     $('#results').innerHTML = data.items.length
-      ? html`<div class="event-list">${data.items.map(eventRow)}</div>`
+      ? html`<div class="event-list">${data.items.map(e => eventRow(e))}</div>`
       : emptyState(filtered ? 'Nothing matches these filters' : 'No events yet',
           filtered ? 'Try removing a filter above, choosing “Any time”, or searching for something broader.'
                    : 'New events are added regularly — check back soon.',
           filtered ? html`<button class="btn btn-secondary" type="button" data-clear>Clear all filters</button>` : '');
     $('[data-clear]')?.addEventListener('click', () => { form.reset(); });
-    renderPagination($('#pagination'), data, p => { page = p; search(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    renderPagination($('#pagination'), data, p => {
+      page = p;
+      search();
+      window.scrollTo({ top: 0, behavior: window.bookMatrixPreferences.scrollBehavior });
+    });
     wireImages();
   } catch (err) {
     if (mine !== requestId) return;
@@ -151,7 +175,17 @@ async function loadOptions() {
 const onChange = () => { page = 1; search(); };
 form.addEventListener('change', onChange);
 form.elements.q.addEventListener('input', debounce(onChange, 350));
-form.addEventListener('submit', e => { e.preventDefault(); onChange(); });
+form.elements.minTickets.addEventListener('input', debounce(onChange, 350));
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  onChange();
+  if (form.classList.contains('open')) {
+    const toggle = $('.filters-toggle');
+    toggle.click();
+    toggle.focus({ preventScroll: true });
+    $('.page-head').scrollIntoView({ behavior: window.bookMatrixPreferences.scrollBehavior });
+  }
+});
 form.addEventListener('reset', () => setTimeout(onChange, 0));
 $('.filters-toggle').addEventListener('click', e => {
   const open = form.classList.toggle('open');
@@ -161,5 +195,14 @@ $('.filters-toggle').addEventListener('click', e => {
 
 readUrl();
 await loadOptions();
-readUrl();
-search(false);
+if (location.search) {
+  readUrl();
+  search(false);
+} else {
+  const { city, tickets } = window.bookMatrixPreferences.current;
+  if (city && [...form.elements.city.options].some(option => option.value === city)) {
+    form.elements.city.value = city;
+  }
+  if (!form.elements.minTickets.value) form.elements.minTickets.value = tickets;
+  search(Boolean(form.elements.city.value || form.elements.minTickets.value));
+}

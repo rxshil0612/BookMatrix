@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Event — BookMatrix Admin</title>
   <link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+  <script src="/js/preferences.js"></script>
   <link rel="stylesheet" href="/css/app.css?v=2026112505">
   <script type="module" src="/js/admin/event-form.js?v=2026112505"></script>
 </head>
@@ -39,7 +40,12 @@
           <p class="small muted span-2" data-layout hidden id="layout-hint"></p>
           <div class="field span-2"><label class="checkbox"><input type="checkbox" id="featured" name="featured" value="true"> Feature this event on the home page</label></div>
         </div>
-        <div class="row"><button class="btn" type="submit" id="save-btn">Create event</button><a class="btn btn-secondary" href="/admin/events.html" id="cancel-link">Cancel</a></div>
+        <p class="small muted" id="draft-note" hidden>Save a draft to preview the page and seat layout before customers can see it.</p>
+        <div class="row">
+          <button class="btn" type="submit" id="save-btn" disabled>Create event</button>
+          <button class="btn btn-secondary" type="submit" id="save-draft" hidden>Save draft</button>
+          <a class="btn btn-secondary" href="/admin/events.html" id="cancel-link">Cancel</a>
+        </div>
       </form>
     </main>
   </div>

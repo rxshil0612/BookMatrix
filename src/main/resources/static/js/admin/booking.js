@@ -24,6 +24,8 @@ async function load() {
 function render(b) {
   const cancelled = b.status === 'CANCELLED';
   const canCancel = !cancelled && b.status !== 'EXPIRED' && !b.eventPast;
+  const refund = b.payments?.find(p => p.kind === 'REFUND' && p.status === 'SUCCEEDED');
+  const charged = Boolean(b.paidAt) && Number(b.totalAmount) > 0;
   root.innerHTML = html`
     <div class="page-title"><div><p class="eyebrow"><a href="/admin/bookings.html">Bookings</a></p>
       <h1 class="mono" style="font-size:26px">${b.reference}</h1><div class="row" style="margin-top:8px">${badge(b.status, b.status === 'PENDING_PAYMENT' ? 'Awaiting payment' : null)}</div></div>
@@ -44,9 +46,10 @@ function render(b) {
       <section class="card"><h2>Cancellation</h2>
         ${cancelled ? html`<dl class="kv"><dt>Cancelled</dt><dd>${formatDateTime(b.cancelledAt)}</dd>
             <dt>By</dt><dd>${b.cancelledByName || '—'}</dd><dt>Reason</dt><dd>${b.cancellationReason || '—'}</dd>
-            <dt>Refund</dt><dd>${formatMoney(b.totalAmount)}</dd></dl>`
+            ${refund ? html`<dt>Refund</dt><dd>${formatMoney(refund.amount)}</dd>`
+              : html`<dt>Payment</dt><dd>${charged ? 'No refund recorded.' : 'Nothing was charged.'}</dd>`}</dl>`
           : b.status === 'EXPIRED' ? html`<p class="small muted">This hold expired before payment; its tickets were released automatically.</p>`
-          : canCancel ? html`<p class="small muted">Cancelling releases ${plural(b.quantity, 'ticket')} back to inventory${b.paidAt ? ` and refunds ${formatMoney(b.totalAmount)}` : ' (nothing was charged yet)'}. The same transaction rules apply as for customer cancellations.</p>
+          : canCancel ? html`<p class="small muted">Cancelling releases ${plural(b.quantity, 'ticket')} back to inventory${charged ? ` and refunds ${formatMoney(b.totalAmount)}` : '. Nothing was charged'}.</p>
             <button class="btn btn-danger" type="button" data-cancel>Cancel booking…</button>`
           : html`<p class="small muted">The event has finished, so this booking can no longer be cancelled.</p>`}
       </section>
@@ -54,7 +57,7 @@ function render(b) {
   $('[data-cancel]')?.addEventListener('click', async ev => {
     const button = ev.currentTarget;   // read before any await: currentTarget is null afterwards
     const answer = await confirmDialog({ title: 'Cancel this booking?', danger: true, confirmText: 'Cancel booking', cancelText: 'Keep',
-      body: `${b.userName}'s ${plural(b.quantity, 'ticket')} for ${b.eventTitle} will be released and refunded.`,
+      body: `${b.userName}'s ${plural(b.quantity, 'ticket')} for ${b.eventTitle} will be released${charged ? ' and refunded' : ''}.`,
       input: { label: 'Reason (shown to the customer)', max: 200 } });
     if (!answer) return;
     await withBusy(button, async () => {

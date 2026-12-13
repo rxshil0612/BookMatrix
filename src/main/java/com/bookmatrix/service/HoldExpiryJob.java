@@ -1,5 +1,6 @@
 package com.bookmatrix.service;
 
+import com.bookmatrix.exception.DatabaseUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -25,8 +26,10 @@ public class HoldExpiryJob {
     public void releaseExpiredHolds() {
         try {
             bookingService.expireStaleHolds();
+        } catch (DatabaseUnavailableException e) {
+            log.debug("Hold sweep paused because MySQL is unavailable. The next sweep will retry.");
         } catch (RuntimeException e) {
-            log.debug("Hold sweep skipped: {}", e.getMessage());     // e.g. database briefly unavailable; next run retries
+            log.warn("Could not run the booking hold sweep.", e);
         }
     }
 }

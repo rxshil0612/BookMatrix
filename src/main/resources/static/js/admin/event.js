@@ -23,16 +23,21 @@ async function load() {
 
 function render(e) {
   document.title = `${e.title} — BookMatrix Admin`;
+  const draft = e.status === 'DRAFT';
   const editable = !['CANCELLED', 'COMPLETED'].includes(e.displayStatus) && !e.archived;
   const pct = Math.round(100 * e.ticketsSold / e.capacity);
   root.innerHTML = html`
     <div class="page-title">
       <div><p class="eyebrow"><a href="/admin/events.html">Events</a> / #${e.id}</p><h1>${e.title}</h1>
-        <div class="row" style="margin-top:8px">${badge(e.displayStatus, e.displayStatusLabel)}${e.featured ? html`<span class="badge badge-accent">Featured</span>` : ''}
+        <div class="row" style="margin-top:8px">${badge(e.displayStatus, e.displayStatusLabel)}${e.featured ? html`<span class="badge badge-accent">${draft ? 'Featured on publish' : 'Featured'}</span>` : ''}
           <span class="small muted">${e.categoryName}</span></div></div>
       <div class="row">
-        ${!e.archived ? html`<a class="btn btn-secondary" href="/event.html?id=${e.id}&v=2026112505" target="_blank" rel="noopener">View public page</a>` : ''}
-        ${editable ? html`<a class="btn" href="/admin/event-form.html?id=${e.id}">Edit</a>` : ''}
+        ${draft ? html`<a class="btn btn-secondary" href="/admin/event-preview.html?id=${e.id}">Preview draft</a>
+          <button class="btn" type="button" data-publish>Publish event</button>` : ''}
+        ${!draft && !e.archived ? html`<a class="btn btn-secondary" href="/event.html?id=${e.id}&v=2026112505" target="_blank" rel="noopener">View public page</a>` : ''}
+        ${!draft && e.status !== 'CANCELLED' && !e.archived && e.displayStatus !== 'COMPLETED'
+          ? html`<a class="btn btn-secondary" href="/admin/check-in.html?id=${e.id}">Ticket check-in</a>` : ''}
+        ${editable ? html`<a class="btn ${draft ? 'btn-secondary' : ''}" href="/admin/event-form.html?id=${e.id}">${draft ? 'Edit draft' : 'Edit'}</a>` : ''}
       </div>
     </div>
     <div class="grid-2">
@@ -62,20 +67,38 @@ function render(e) {
     <section class="card" style="margin-top:24px">
       <h2>Actions</h2>
       <div class="row">
-        ${editable ? html`<button class="btn btn-secondary" type="button" data-feature>${e.featured ? 'Remove from featured' : 'Feature on home page'}</button>` : ''}
-        ${e.status !== 'CANCELLED' && e.displayStatus !== 'COMPLETED' && !e.archived ? html`<button class="btn btn-danger" type="button" data-cancel-event>Cancel event…</button>` : ''}
-        ${e.archived ? html`<button class="btn btn-secondary" type="button" data-restore>Restore from archive</button>` : html`<button class="btn btn-danger" type="button" data-delete>Delete / archive…</button>`}
+        ${editable && !draft ? html`<button class="btn btn-secondary" type="button" data-feature>${e.featured ? 'Remove from featured' : 'Feature on home page'}</button>` : ''}
+        ${!draft && e.status !== 'CANCELLED' && e.displayStatus !== 'COMPLETED' && !e.archived ? html`<button class="btn btn-danger" type="button" data-cancel-event>Cancel event…</button>` : ''}
+        ${e.archived ? html`<button class="btn btn-secondary" type="button" data-restore>Restore from archive</button>` : html`<button class="btn btn-danger" type="button" data-delete>${draft ? 'Delete draft…' : 'Delete / archive…'}</button>`}
       </div>
-      <p class="small muted" style="margin:10px 0 0">Cancelling refunds every booking and frees all tickets. Events with bookings are archived (hidden but kept) instead of deleted.</p>
+      <p class="small muted" style="margin:10px 0 0">${draft ? 'This event is visible only to admins until you publish it.'
+        : 'Cancelling refunds every booking and frees all tickets. Events with bookings are archived (hidden but kept) instead of deleted.'}</p>
     </section>
-    <section style="margin-top:24px">
+    ${draft ? '' : html`<section style="margin-top:24px">
       <div class="spread"><h2 style="font-size:18px">Bookings for this event</h2>
         <select class="input" id="bk-filter" style="width:auto" aria-label="Filter bookings"><option value="ALL">All</option><option value="CONFIRMED">Confirmed</option><option value="CANCELLED">Cancelled</option></select></div>
       <div id="bookings" style="margin-top:12px"></div>
       <nav class="pagination" id="pagination" aria-label="Pagination"></nav>
-    </section>`;
-  $('#bk-filter').addEventListener('change', () => { page = 1; loadBookings(); });
+    </section>`}`;
+  $('#bk-filter')?.addEventListener('change', () => { page = 1; loadBookings(); });
   if (e.seatingType === 'RESERVED' && !e.archived) loadSeatMap();
+  $('[data-publish]')?.addEventListener('click', async ev => {
+    const button = ev.currentTarget;
+    const confirmed = await confirmDialog({
+      title: 'Publish this event?',
+      body: 'The event will appear on BookMatrix and customers will be able to book tickets.',
+      confirmText: 'Publish event',
+    });
+    if (!confirmed) return;
+    await withBusy(button, async () => {
+      try {
+        const res = await api(`/api/admin/events/${id}/publish`, { method: 'POST' });
+        toast(res.message);
+        render(res.data);
+        loadBookings();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+  });
   $('[data-feature]')?.addEventListener('click', ev => withBusy(ev.currentTarget, async () => {
     try {
       const res = await api(`/api/admin/events/${id}/featured`, { method: 'PATCH', body: { featured: !e.featured } });
@@ -102,13 +125,14 @@ function render(e) {
   $('[data-delete]')?.addEventListener('click', async ev => {
     const button = ev.currentTarget;   // read before any await: currentTarget is null afterwards
     const ok = await confirmDialog({
-      title: 'Delete this event?', danger: true, confirmText: 'Delete', requireText: 'DELETE',
-      body: 'Events without bookings are deleted permanently. Events with booking history are archived instead (only possible once the event is cancelled or completed).',
+      title: draft ? 'Delete this draft?' : 'Delete this event?', danger: true, confirmText: 'Delete', requireText: 'DELETE',
+      body: draft ? 'The draft and its seating plan will be permanently deleted.'
+        : 'Events without bookings are deleted permanently. Events with booking history are archived instead (only possible once the event is cancelled or completed).',
     });
     if (!ok) return;
     withBusy(button, async () => {
       try {
-        const res = await api(`/api/admin/events/${id}`, { method: 'DELETE' });
+        const res = await api(`/api/admin/events/${id}${draft ? '?draft=true' : ''}`, { method: 'DELETE' });
         toast(res.message);
         if (res.data.outcome === 'DELETED') location.href = '/admin/events.html';
         else load();
@@ -128,7 +152,7 @@ function render(e) {
 async function loadSeatMap() {
   const box = $('#admin-seatmap');
   try {
-    const { data: m } = await api(`/api/events/${id}/seats`);
+    const { data: m } = await api(`/api/admin/events/${id}/seats`);
     const taken = new Set(m.taken);
     const numbers = Array.from({ length: m.seatsPerRow }, (_, i) => i + 1);
     box.innerHTML = html`<div class="seatmap-scroll"><div class="seatmap readonly" aria-label="Seat occupancy">

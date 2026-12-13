@@ -44,14 +44,20 @@ public final class EventAnalytics {
     /** sorted with a Comparator + limit: the n best-selling events. */
     public static List<InventoryRow> topSelling(List<InventoryRow> rows, int n) {
         return rows.stream()
-                .filter(r -> r.ticketsSold() > 0)
-                .sorted(Comparator.comparingInt(InventoryRow::ticketsSold).reversed()
+                .filter(r -> r.confirmedTickets() > 0)
+                .sorted(Comparator.comparingLong(InventoryRow::confirmedTickets).reversed()
                         .thenComparing(InventoryRow::title))
                 .limit(n)
                 .toList();
     }
 
-    /** groupingBy into a TreeMap (sorted keys): tickets sold per category. */
+    /** Only confirmed bookings count as sales. Unpaid holds still occupy inventory. */
+    public static Map<String, Long> confirmedByCategory(List<InventoryRow> rows) {
+        return rows.stream().collect(Collectors.groupingBy(InventoryRow::category, TreeMap::new,
+                Collectors.summingLong(InventoryRow::confirmedTickets)));
+    }
+
+    /** The Java Lab uses example events with no separate booking history. */
     public static Map<String, Integer> ticketsByCategory(List<Event> events) {
         return events.stream()
                 .collect(Collectors.groupingBy(Event::getCategoryName, TreeMap::new,

@@ -6,6 +6,7 @@
   <title>Events — BookMatrix</title>
   <meta name="description" content="BookMatrix: discover events and book tickets.">
   <link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+  <script src="/js/preferences.js"></script>
   <link rel="stylesheet" href="/css/app.css?v=2026112505">
   <script type="module" src="/js/pages/events.js?v=2026112505"></script>
 </head>
@@ -20,10 +21,12 @@
       </div>
       <div class="discover">
         <form class="filters" id="filters" aria-label="Filter events">
-          <h2>Refine</h2>
+          <h2>Filters</h2>
           <div class="field"><label for="f-q">Search</label><input class="input" id="f-q" name="q" type="search" maxlength="100" placeholder="Name, venue, city"></div>
           <div class="field"><label for="f-category">Category</label><select class="input" id="f-category" name="category"><option value="">All categories</option></select></div>
           <div class="field"><label for="f-city">City</label><select class="input" id="f-city" name="city"><option value="">Any city</option></select></div>
+          <div class="field"><label for="f-group">Tickets needed</label>
+            <input class="input" id="f-group" name="minTickets" type="number" min="1" max="10" placeholder="Any group size"></div>
           <div class="field"><label for="f-status">Show</label>
             <select class="input" id="f-status" name="status">
               <option value="UPCOMING">Upcoming (incl. sold out)</option>
@@ -48,9 +51,16 @@
               <option value="POPULAR">Most booked</option>
             </select></div>
           <button class="btn btn-secondary btn-block" type="reset">Clear filters</button>
+          <button class="btn btn-accent btn-block apply-filters" type="submit">Show results</button>
         </form>
-        <section aria-live="polite">
-          <div class="chips quick-dates" id="quick-dates" role="group" aria-label="Quick date filters"></div>
+        <section class="results-pane" aria-live="polite">
+          <div class="results-controls">
+            <div class="chips quick-dates" id="quick-dates" role="group" aria-label="Quick date filters"></div>
+            <div class="view-mode" role="group" aria-label="Results layout">
+              <button type="button" data-view="grid" aria-pressed="true" title="Grid view" aria-label="Grid view"></button>
+              <button type="button" data-view="list" aria-pressed="false" title="List view" aria-label="List view"></button>
+            </div>
+          </div>
           <div class="results-head">
             <p class="muted" id="result-count" style="margin:0" aria-live="polite"></p>
             <div class="active-filters" id="active-filters" aria-label="Active filters"></div>

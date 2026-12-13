@@ -44,10 +44,25 @@ public class VenueDao extends JdbcDao {
         }
     }
 
+    public List<String> upcomingCities(Connection conn, LocalDateTime now) throws SQLException {
+        return queryList(conn,
+                "SELECT DISTINCT v.city FROM venues v JOIN events e ON e.venue_id = v.id "
+              + "WHERE e.archived_at IS NULL AND e.status = 'SCHEDULED' AND e.starts_at > ? ORDER BY v.city",
+                rs -> rs.getString(1), now);
+    }
+
+    public void applyDraftAddress(Connection conn, long eventId) throws SQLException {
+        update(conn, """
+                UPDATE venues v JOIN events e ON e.venue_id=v.id
+                JOIN event_draft_addresses d ON d.event_id=e.id
+                SET v.address=d.address WHERE e.id=?
+                """, eventId);
+    }
+
     public List<String> distinctCities(Connection conn) throws SQLException {
         return queryList(conn,
                 "SELECT DISTINCT v.city FROM venues v JOIN events e ON e.venue_id = v.id "
-              + "WHERE e.archived_at IS NULL ORDER BY v.city", rs -> rs.getString(1));
+              + "WHERE e.archived_at IS NULL AND e.status <> 'DRAFT' ORDER BY v.city", rs -> rs.getString(1));
     }
 
     private static Venue map(ResultSet rs) throws SQLException {

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Data — BookMatrix Admin</title>
   <link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+  <script src="/js/preferences.js"></script>
   <link rel="stylesheet" href="/css/app.css?v=2026112505">
   <script type="module" src="/js/admin/data.js?v=2026112505"></script>
 </head>
@@ -30,7 +31,9 @@
       </div>
       <section class="card" style="margin-top:24px">
         <h2>Import events from CSV</h2>
-        <p class="small muted">Required columns: <span class="mono">title, description, category, venue, city, starts_at, ends_at, price</span>, plus <span class="mono">capacity</span> for general admission. Optional: <span class="mono">address, image_url, featured, seating</span> (GENERAL or RESERVED) with <span class="mono">seat_rows, seats_per_row</span>. Dates look like <span class="mono">2027-01-15T19:30</span>. Every row is validated first; invalid or duplicate rows are skipped and listed below. A ready-made sample is in the project at <span class="mono">data/sample-events.csv</span>.</p>
+        <p class="small muted">Required columns: <span class="mono">title, description, category, venue, city, starts_at, ends_at, price</span>, plus <span class="mono">capacity</span> for general admission. Optional: <span class="mono">address, image_url, featured, seating</span> (GENERAL or RESERVED) with <span class="mono">seat_rows, seats_per_row</span>. Dates look like <span class="mono">2027-01-15T19:30</span>. Every row is validated first; invalid or duplicate rows are skipped and listed below.</p>
+        <p><a href="/api/admin/data/sample-events.csv" download>Download sample CSV</a>
+          <span class="small muted">14 events with upcoming dates. Upload the file below to add them.</span></p>
         <form id="import-form" novalidate>
           <div class="alert alert-error form-alert" role="alert" hidden></div>
           <div class="field" style="max-width:420px"><label for="file">CSV file (max 1 MB)</label><input class="input" id="file" name="file" type="file" accept=".csv,text/csv" required style="padding-top:8px"></div>

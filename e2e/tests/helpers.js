@@ -3,7 +3,7 @@ const path = require('path');
 const { expect } = require('@playwright/test');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const SHOTS = path.join(ROOT, 'docs', 'screenshots');
+const SHOTS = path.resolve(process.env.E2E_SCREENSHOT_DIR || path.join(ROOT, 'docs', 'screenshots'));
 
 /** Reads KEY=VALUE pairs from the project's .env (admin credentials for the admin flow). */
 function readEnv() {

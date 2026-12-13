@@ -105,6 +105,7 @@ test('another user\'s booking, invalid ids and double cancellation', async ({ pa
 
   // double cancellation: owner cancels in the UI while a stale tab tries again
   await page.click('[data-logout]');
+  await expect(page).toHaveURL(/loggedout=1/);
   await login(page, owner, 'password123');
   await page.goto(`/booking.html?ref=${ref}`);
   const second = await page.context().newPage();

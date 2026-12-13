@@ -170,7 +170,10 @@ export function formatDate(value, opts = { weekday: 'short', day: 'numeric', mon
 }
 export function formatTime(value) {
   const d = parseDate(value);
-  return d ? d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
+  const use24 = window.bookMatrixPreferences.current.clock === '24';
+  return d ? d.toLocaleTimeString('en-IN', {
+    hour: use24 ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: use24 ? 'h23' : 'h12'
+  }) : '';
 }
 export function formatDateTime(value) {
   return value ? `${formatDate(value)}, ${formatTime(value)}` : '—';
@@ -308,8 +311,10 @@ export async function withBusy(button, task, busyText) {
 
 /** Wires a form: client-side required checks, then the async submit handler, with errors rendered inline. */
 export function handleForm(form, onSubmit) {
+  let submitting = false;
   form.addEventListener('submit', async e => {
     e.preventDefault();
+    if (submitting) return;
     clearErrors(form);
     const missing = {};
     $$('[required]', form).forEach(input => {
@@ -319,23 +324,39 @@ export function handleForm(form, onSubmit) {
       showErrors(form, { message: 'Please fill in the highlighted fields.', fields: missing });
       return;
     }
-    const button = $('button[type="submit"]', form);
-    await withBusy(button, async () => {
-      try {
-        await onSubmit(formData(form), form);
-      } catch (err) {
-        showErrors(form, err);
-        if (!(err instanceof ApiError) || err.status >= 500 || err.status === 0) {
-          toast(err.message, 'error');
+    const button = e.submitter || $('button[type="submit"]', form);
+    submitting = true;
+    try {
+      await withBusy(button, async () => {
+        try {
+          await onSubmit(formData(form), form, button);
+        } catch (err) {
+          showErrors(form, err);
+          if (!(err instanceof ApiError) || err.status >= 500 || err.status === 0) {
+            toast(err.message, 'error');
+          }
         }
-      }
-    });
+      });
+    } finally {
+      submitting = false;
+    }
   });
 }
 
 // ------------------------------------------------------------- layout
-function navLink(href, label, current) {
-  return html`<a href="${href}" ${current ? html`aria-current="page"` : ''}>${label}</a>`;
+export function icon(name, size = 18) {
+  return html`<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><use href="/images/icons.svg#${name}"></use></svg>`;
+}
+
+function navLink(href, label, current, css = '') {
+  return html`<a href="${href}" class="${css}" ${current ? html`aria-current="page"` : ''}>${label}</a>`;
+}
+
+function brand() {
+  return html`<a class="brand" href="/" aria-label="BookMatrix home">
+    <img src="/images/favicon.svg" width="36" height="36" alt="">
+    <span>Book<span>Matrix</span></span>
+  </a>`;
 }
 
 export async function renderLayout({ active = '', requireLogin = false } = {}) {
@@ -367,46 +388,151 @@ export async function renderLayout({ active = '', requireLogin = false } = {}) {
     header.className = 'site-header';
     header.innerHTML = html`
       <div class="container">
-        <a class="brand" href="/" aria-label="BookMatrix home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>BookMatrix</a>
-        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav">Menu</button>
+        ${brand()}
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav" aria-label="Menu">
+          ${icon('menu', 23)}${icon('x', 23)}
+        </button>
         <nav class="nav" id="main-nav" aria-label="Main">
           ${navLink('/', 'Home', active === 'home')}
           ${navLink('/events.html', 'Events', active === 'events')}
+          ${user ? navLink('/bookings.html', 'My bookings', active === 'bookings') : ''}
+          ${user?.role === 'ADMIN' ? navLink('/admin/index.html', 'Admin', active === 'admin') : ''}
+          ${navLink('/settings.html', 'Settings', active === 'settings')}
           ${user ? html`
-            ${navLink('/bookings.html', 'My bookings', active === 'bookings')}
-            ${navLink('/profile.html', 'Profile', active === 'profile')}
-            ${user.role === 'ADMIN' ? navLink('/admin/index.html', 'Admin', active === 'admin') : ''}
-            <button type="button" class="linklike" data-logout>Log out</button>
-            <span class="nav-user" title="${user.email}" data-initials="${initials(user.fullName)}">${user.fullName}</span>`
+            <div class="member-actions">
+              <a class="nav-icon" href="/wishlist.html" aria-label="Wishlist" title="Wishlist" ${active === 'wishlist' ? html`aria-current="page"` : ''}>${icon('heart', 21)}</a>
+              <a class="nav-icon" href="/notifications.html" aria-label="Notifications" title="Notifications" ${active === 'notifications' ? html`aria-current="page"` : ''}>${icon('bell', 21)}<span class="notice-count" hidden></span></a>
+              <a class="nav-user" href="/profile.html" aria-label="Open your profile" title="Open your profile"
+                ${active === 'profile' ? html`aria-current="page"` : ''}></a>
+              <button type="button" class="linklike" data-logout>${icon('log-out', 16)} Log out</button>
+            </div>`
           : html`
-            ${navLink('/login.html', 'Log in', active === 'login')}
-            <a class="nav-cta" href="/register.html">Create account</a>`}
+            ${navLink('/login.html', 'Log in', active === 'login', 'login-link')}
+            ${navLink('/register.html', 'Create account', active === 'register', 'nav-cta')}`}
         </nav>
       </div>`;
     const toggle = $('.nav-toggle', header);
-    toggle.addEventListener('click', () => {
-      const nav = $('#main-nav');
-      const open = nav.classList.toggle('open');
+    const nav = $('#main-nav');
+    function setMenu(open) {
+      nav.classList.toggle('open', open);
       toggle.setAttribute('aria-expanded', String(open));
+    }
+    toggle.addEventListener('click', () => setMenu(!nav.classList.contains('open')));
+    header.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape' && nav.classList.contains('open')) {
+        setMenu(false);
+        toggle.focus();
+      }
     });
+    document.addEventListener('click', ev => { if (!header.contains(ev.target)) setMenu(false); });
+    header.addEventListener('focusout', ev => { if (ev.relatedTarget && !header.contains(ev.relatedTarget)) setMenu(false); });
     $('[data-logout]', header)?.addEventListener('click', logout);
+    if (user) {
+      renderAvatar($('.nav-user', header), user);
+      refreshMemberSummary();
+      setInterval(() => { if (!document.hidden) refreshMemberSummary(); }, 15000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshMemberSummary(); });
+      document.addEventListener('click', toggleWishlist);
+    }
   }
   const footer = $('#site-footer');
   if (footer) {
     footer.className = 'site-footer';
     footer.innerHTML = html`
       <div class="container">
-        <span>© ${new Date().getFullYear()} BookMatrix · Event discovery and ticketing</span>
-        <span><a href="/events.html">Browse events</a> · ${user ? html`<a href="/bookings.html">My bookings</a>` : html`<a href="/register.html">Create an account</a>`}</span>
+        ${brand()}
+        <nav class="footer-links" aria-label="Footer">
+          <a href="/events.html">Browse events</a>
+          ${user ? html`<a href="/bookings.html">My bookings</a><a href="/wishlist.html">Saved events</a>` : html`<a href="/register.html">Create an account</a>`}
+          <a href="/settings.html">Preferences</a>
+        </nav>
+        <span>© ${new Date().getFullYear()} BookMatrix</span>
       </div>`;
   }
   if (param('denied') === 'admin') toast('That area is for administrators only.', 'error');
   return user;
 }
 
-/** "Asha Rao Kumar" -> "AR" for the avatar circle in the header. */
-function initials(name) {
+let savedIds = new Set();
+let summaryVersion = 0;
+
+export function updateNotificationCount(unread) {
+  const count = $('.notice-count');
+  if (!count) return;
+  count.hidden = unread === 0;
+  count.textContent = unread > 99 ? '99+' : unread;
+  count.parentElement.setAttribute('aria-label', unread ? `Notifications, ${unread} unread` : 'Notifications');
+}
+
+async function refreshMemberSummary() {
+  const version = ++summaryVersion;
+  try {
+    const { data } = await api('/api/me/summary', { allow401: true });
+    if (version !== summaryVersion) return;
+    savedIds = new Set(data.saved);
+    updateNotificationCount(data.unread);
+    $$('[data-save-event]').forEach(updateSaveButton);
+  } catch { /* Optional background refresh. The links still work. */ }
+}
+
+function updateSaveButton(button) {
+  const saved = savedIds.has(Number(button.dataset.saveEvent));
+  button.setAttribute('aria-pressed', String(saved));
+  button.title = saved ? 'Remove from wishlist' : 'Save to wishlist';
+}
+
+export function wishlistButton(event, forceSaved = false) {
+  if (!currentUser()) return '';
+  const saved = forceSaved || savedIds.has(event.id);
+  return html`<button type="button" class="save-heart" data-save-event="${event.id}" aria-pressed="${saved}"
+    aria-label="Save ${event.title} to wishlist" title="${saved ? 'Remove from wishlist' : 'Save to wishlist'}">${icon('heart', 19)}</button>`;
+}
+
+async function toggleWishlist(ev) {
+  const button = ev.target.closest('[data-save-event]');
+  if (!button || button.disabled) return;
+  const id = Number(button.dataset.saveEvent);
+  const remove = button.getAttribute('aria-pressed') === 'true';
+  button.disabled = true;
+  try {
+    const res = await api(`/api/me/wishlist/${id}`, { method: remove ? 'DELETE' : 'PUT' });
+    ++summaryVersion;
+    if (remove) savedIds.delete(id);
+    else savedIds.add(id);
+    $$('[data-save-event]').filter(b => Number(b.dataset.saveEvent) === id).forEach(updateSaveButton);
+    document.dispatchEvent(new CustomEvent('wishlist-change', { detail: { id, saved: !remove } }));
+    toast(res.message);
+    refreshMemberSummary();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+export function withWishlist(event, card, forceSaved = false) {
+  return currentUser() ? html`<div class="savable-event">${card}${wishlistButton(event, forceSaved)}</div>` : card;
+}
+
+export function initials(name) {
   return String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+}
+
+export function renderAvatar(element, user, revision = '') {
+  const fallback = document.createTextNode(initials(user.fullName));
+  element.replaceChildren(fallback);
+  if (!user.hasAvatar) return;
+  const image = document.createElement('img');
+  image.className = 'avatar-image';
+  image.alt = '';
+  image.hidden = true;
+  image.addEventListener('load', () => {
+    fallback.remove();
+    image.hidden = false;
+  }, { once: true });
+  image.addEventListener('error', () => image.remove(), { once: true });
+  image.src = `/api/me/avatar${qs({ v: revision })}`;
+  element.append(image);
 }
 
 export async function logout() {
@@ -422,17 +548,20 @@ export async function logout() {
 // ------------------------------------------------------------- shared renderers
 const STATUS_BADGE = {
   UPCOMING: 'badge-ok', SOLD_OUT: 'badge-bad', LIVE: 'badge-accent', COMPLETED: 'badge-muted',
-  CANCELLED: 'badge-bad', ARCHIVED: 'badge-muted', CONFIRMED: 'badge-ok', ACTIVE: 'badge-ok', DEACTIVATED: 'badge-bad',
+  CANCELLED: 'badge-bad', ARCHIVED: 'badge-muted', DRAFT: 'badge-accent', CONFIRMED: 'badge-ok', ACTIVE: 'badge-ok', DEACTIVATED: 'badge-bad',
   ADMIN: 'badge-accent', USER: 'badge-muted', PENDING_PAYMENT: 'badge-warn', EXPIRED: 'badge-muted',
   SUCCEEDED: 'badge-ok', FAILED: 'badge-bad', REFUND: 'badge-accent', CHARGE: 'badge-muted', RESERVED: 'badge-muted', GENERAL: 'badge-muted',
 };
 
 /** Human label + badge for a booking's status (also covers "attended" past bookings). */
 export function bookingBadge(b) {
-  if (b.status === 'PENDING_PAYMENT') return badge('PENDING_PAYMENT', b.payable ? 'Awaiting payment' : 'Expired');
+  if (b.status === 'PENDING_PAYMENT') {
+    const label = Number(b.totalAmount) === 0 ? 'Ticket offer' : 'Awaiting payment';
+    return b.payable ? badge('PENDING_PAYMENT', label) : badge('EXPIRED', 'Expired');
+  }
   if (b.status === 'EXPIRED') return badge('EXPIRED', 'Expired');
   if (b.status === 'CANCELLED') return badge('CANCELLED', 'Cancelled');
-  return b.eventPast ? badge('COMPLETED', 'Attended') : badge('CONFIRMED', 'Confirmed');
+  return b.eventPast ? badge('COMPLETED', 'Completed') : badge('CONFIRMED', 'Confirmed');
 }
 export function badge(status, label) {
   return html`<span class="badge ${STATUS_BADGE[status] || ''}">${label || String(status).replace('_', ' ').toLowerCase()}</span>`;
@@ -479,33 +608,34 @@ export function availabilityText(e) {
   return `${e.availableTickets} available`;
 }
 
-export function eventRow(e) {
-  const d = parseDate(e.startsAt);
+export function eventRow(e, forceSaved = false) {
+  const date = parseDate(e.startsAt);
   const low = e.displayStatus === 'UPCOMING' && e.availableTickets <= Math.max(10, e.capacity * 0.1);
-  return html`
-    <a class="event-row" href="/event.html?id=${e.id}&v=2026112505">
-      <div class="date-stub" aria-hidden="true">
-        <div class="m">${d.toLocaleDateString('en-IN', { month: 'short' })}</div>
-        <div class="d">${d.getDate()}</div>
-        <div class="w">${d.toLocaleDateString('en-IN', { weekday: 'short' })}</div>
+  return withWishlist(e, html`
+    <a class="event-row" href="/event.html?id=${e.id}">
+      <div class="row-thumb" aria-hidden="true">
+        ${poster(e)}
+        <time class="date-stub" datetime="${e.startsAt}">
+          <span class="d">${date.getDate()}</span>
+          <span class="m">${formatDate(e.startsAt, { month: 'short' })}</span>
+        </time>
       </div>
-      <div class="row-thumb" aria-hidden="true">${poster(e)}</div>
-      <div>
-        <p class="event-title">${e.title}${soonLabel(e)}</p>
+      <div class="event-copy">
+        <div class="genre">${e.categoryName}${soonLabel(e)}</div>
+        <h3 class="event-title">${e.title}</h3>
         <div class="event-meta">
-          <span>${formatDate(e.startsAt)} · ${formatTime(e.startsAt)}</span>
-          <span>${e.venueName}, ${e.city}</span>
-          <span>${e.categoryName}</span>
-          ${e.seatingType === 'RESERVED' && e.displayStatus === 'UPCOMING' ? html`<span class="seat-tag">Pick your seats</span>` : ''}
+          <span>${icon('calendar-days', 15)}${formatDate(e.startsAt, { weekday: 'short', month: 'short', day: 'numeric' })} · ${formatTime(e.startsAt)}</span>
+          <span>${icon('map-pin', 15)}${e.venueName}, ${e.city}</span>
         </div>
       </div>
       <div class="event-side">
         <span class="price">${formatPrice(e.ticketPrice)}</span>
-        ${e.displayStatus === 'UPCOMING'
-          ? html`<span class="avail ${low ? 'low' : ''}">${availabilityText(e)}</span>`
-          : badge(e.displayStatus, e.displayStatusLabel)}
+        ${e.displayStatus !== 'UPCOMING' ? badge(e.displayStatus, e.displayStatusLabel)
+          : low ? html`<span class="avail low">${availabilityText(e)}</span>`
+          : e.seatingType === 'RESERVED' ? html`<span class="avail">${icon('armchair', 15)} Pick your seats</span>`
+          : html`<span class="avail">${availabilityText(e)}</span>`}
       </div>
-    </a>`;
+    </a>`, forceSaved);
 }
 
 /** Small "Tonight" / "Tomorrow" / "In 3 days" pill for events in the next week. */

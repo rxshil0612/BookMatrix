@@ -18,6 +18,8 @@ public final class Requests {
 
     public record ProfileUpdate(String fullName, String phone) { }
 
+    public record NotificationPreferencesUpdate(Boolean eventReminders, Boolean lowStockAlerts) { }
+
     public record PasswordChange(String currentPassword, String newPassword, String confirmPassword) { }
 
     /** User must re-enter the password AND type DELETE to close the account. */

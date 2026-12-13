@@ -1,5 +1,7 @@
 # build output
 target/
+/BOOT-INF/
+/classes/
 *.class
 
 # secrets & local config — NEVER commit
@@ -11,6 +13,9 @@ target/
 backups/
 logs/
 *.log
+.local-mysql/
+/scripts/setup-database.local.sql
+/tmp/
 
 # IDEs / OS
 .idea/

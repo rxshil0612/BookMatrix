@@ -27,10 +27,10 @@ public final class Views {
     }
 
     public record UserView(long id, String fullName, String email, String phone, Role role, AccountStatus status,
-                           LocalDateTime createdAt, LocalDateTime lastLoginAt) {
+                           LocalDateTime createdAt, LocalDateTime lastLoginAt, boolean hasAvatar) {
         public static UserView from(User u) {
             return new UserView(u.getId(), u.getFullName(), u.getEmail(), u.getPhone(), u.getRole(), u.getStatus(),
-                    u.getCreatedAt(), u.getLastLoginAt());
+                    u.getCreatedAt(), u.getLastLoginAt(), u.hasAvatar());
         }
     }
 
@@ -42,12 +42,14 @@ public final class Views {
 
     public record SessionInfo(UserView user, String csrfToken) { }
 
+    public record NotificationPreferences(boolean eventReminders, boolean lowStockAlerts) { }
+
     public record EventView(long id, String title, String description, int categoryId, String categoryName,
                             String venueName, String city, String venueAddress, LocalDateTime startsAt,
                             LocalDateTime endsAt, BigDecimal ticketPrice, int capacity, int ticketsSold,
                             int availableTickets, String imageUrl, boolean featured, String status,
                             EventDisplayStatus displayStatus, String displayStatusLabel, boolean bookable,
-                            String bookingBlockReason, int maxPerBooking, boolean archived,
+                            String bookingBlockReason, int maxPerBooking, int maxGroupSize, boolean archived,
                             LocalDateTime cancelledAt, SeatingType seatingType, Integer seatRows, Integer seatsPerRow) {
         public static EventView from(Event e, LocalDateTime now, int maxPerBooking) {
             EventDisplayStatus display = e.getDisplayStatus(now);
@@ -56,7 +58,7 @@ public final class Views {
                     e.getTicketPrice(), e.getCapacity(), e.getTicketsSold(), e.getAvailableTickets(), e.getImageUrl(),
                     e.isFeatured(), e.getStatus().name(), display, display.getLabel(), e.isBookable(now),
                     e.getBookingBlockReason(now).orElse(null),
-                    Math.min(maxPerBooking, Math.max(0, e.getAvailableTickets())), e.isArchived(), e.getCancelledAt(),
+                    Math.min(maxPerBooking, Math.max(0, e.getAvailableTickets())), Math.min(maxPerBooking, e.getCapacity()), e.isArchived(), e.getCancelledAt(),
                     e.getSeatingType(), e.getSeatRows(), e.getSeatsPerRow());
         }
     }
@@ -67,6 +69,7 @@ public final class Views {
                               BookingStatus status, LocalDateTime bookedAt, LocalDateTime holdExpiresAt,
                               LocalDateTime paidAt, boolean payable, LocalDateTime cancelledAt, String cancelledByName,
                               String cancellationReason, boolean cancellable, String cancellationBlockReason,
+                              LocalDateTime cancellationDeadline,
                               boolean eventPast, Long userId, String userName, String userEmail,
                               List<PaymentView> payments) {
 
@@ -78,6 +81,7 @@ public final class Views {
                     b.getSeatLabels(), b.getUnitPrice(), b.getTotalAmount(), b.getStatus(), b.getBookedAt(),
                     b.getHoldExpiresAt(), b.getPaidAt(), b.isPayable(now), b.getCancelledAt(),
                     b.getCancelledByName(), b.getCancellationReason(), block == null, block,
+                    b.getEventStartsAt() == null ? null : b.getEventStartsAt().minusHours(cutoffHours),
                     b.getEventEndsAt() != null && !now.isBefore(b.getEventEndsAt()),
                     forAdmin ? b.getUserId() : null, forAdmin ? b.getUserName() : null, forAdmin ? b.getUserEmail() : null,
                     null);
@@ -87,12 +91,16 @@ public final class Views {
         public BookingView withPayments(List<PaymentView> list) {
             return new BookingView(id, reference, eventId, eventTitle, eventStartsAt, eventEndsAt, eventStatus, venueName, city,
                     quantity, seatLabels, unitPrice, totalAmount, status, bookedAt, holdExpiresAt, paidAt, payable, cancelledAt,
-                    cancelledByName, cancellationReason, cancellable, cancellationBlockReason, eventPast, userId, userName,
+                    cancelledByName, cancellationReason, cancellable, cancellationBlockReason, cancellationDeadline,
+                    eventPast, userId, userName,
                     userEmail, list);
         }
     }
 
     /** A payment as shown to people: never contains more than the last 4 card digits. */
+    public record OverdueHoldView(String reference, long eventId, String eventTitle, int quantity,
+                                  String seatLabels, LocalDateTime holdExpiresAt) { }
+
     public record PaymentView(long id, String bookingReference, Payment.Kind kind, Payment.Status status, BigDecimal amount,
                               Payment.Method method, String methodLabel, String gatewayRef, String failureReason,
                               LocalDateTime createdAt) {
@@ -134,11 +142,11 @@ public final class Views {
                                 long confirmedTickets, long heldTickets, Long seatsTaken, BigDecimal revenue,
                                 boolean consistent, int percentSold) { }
 
-    public record TopEvent(long eventId, String title, int ticketsSold, int capacity, BigDecimal revenue) { }
+    public record TopEvent(long eventId, String title, long ticketsSold, int capacity, BigDecimal revenue) { }
 
     public record Dashboard(Map<String, Long> counts, BigDecimal revenue, BigDecimal refunded,
                             BigDecimal averageBookingValue, List<TopEvent> topEvents,
-                            Map<String, Integer> ticketsByCategory, List<BookingView> recentBookings,
+                            Map<String, Long> ticketsByCategory, List<BookingView> recentBookings,
                             List<AuditView> recentActivity, int inconsistentEvents, LocalDateTime generatedAt) { }
 
     public record ImportRowError(int line, String message) { }

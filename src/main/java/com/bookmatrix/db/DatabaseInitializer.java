@@ -102,7 +102,10 @@ public class DatabaseInitializer implements ApplicationRunner {
     record Migration(int version, String description, String resource) { }
 
     static final List<Migration> MIGRATIONS = List.of(
-            new Migration(2, "payments and seat selection", "db/migrations/V2__payments_and_seats.sql"));
+            new Migration(2, "payments and seat selection", "db/migrations/V2__payments_and_seats.sql"),
+            new Migration(3, "event participation", "db/migrations/V3__participation.sql"),
+            new Migration(4, "account preferences", "db/migrations/V4__account_preferences.sql"),
+            new Migration(5, "event drafts", "db/migrations/V5__event_drafts.sql"));
 
     /**
      * Applies each migration that has not run yet and records it in schema_migrations.

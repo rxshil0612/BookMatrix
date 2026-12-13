@@ -9,11 +9,23 @@ MySQL 8 (InnoDB, utf8mb4). The schema lives in [`src/main/resources/db/schema.sq
 | `users` | everyone who can log in | `email` (unique), `password_hash` (BCrypt), `role` USER/ADMIN, `status` ACTIVE/DEACTIVATED |
 | `categories` | reference list (Music, Comedy, …) | `name`, `slug` (both unique) |
 | `venues` | a place in a city; shared by many events | unique (`name`, `city`) |
-| `events` | an event **and its inventory** | `capacity`, `tickets_sold`, `ticket_price`, `starts_at`, `ends_at`, `status` SCHEDULED/CANCELLED, `archived_at`, `is_featured` |
-| `bookings` | a user's purchase of N tickets for one event | `booking_ref` (unique), `quantity`, `unit_price` (price at booking time), `total_amount`, `status` CONFIRMED/CANCELLED, `request_key`, cancellation columns |
+| `events` | an event **and its inventory** | `capacity`, `tickets_sold`, `ticket_price`, `starts_at`, `ends_at`, `status` DRAFT/SCHEDULED/CANCELLED, `archived_at`, `is_featured` |
+| `bookings` | a user's purchase of N tickets for one event | `booking_ref` (unique), `quantity`, `unit_price` (price at booking time), `total_amount`, `status` PENDING_PAYMENT/CONFIRMED/CANCELLED/EXPIRED, `request_key`, cancellation columns |
 | `audit_log` | append-only history of important actions | `actor_user_id`, `action`, `entity_type`, `entity_id`, `details` |
 
-Six core tables, plus `event_seats` and `payments` (added by migration `V2__payments_and_seats.sql`) for reserved seating and the demo payment gateway: eight tables in total.
+| `event_seats` | seat inventory for reserved-seating events | `event_id`, `row_label`, `seat_number`, `booking_id` |
+| `payments` | demo payment attempts and refunds | `booking_id`, `kind`, `status`, `amount` |
+| `notifications` | the customer's in-app messages | `user_id`, `is_read`, `dedupe_key` |
+| `wishlist` | saved events | `user_id`, `event_id`, `saved_at` |
+| `waitlist` | requests for tickets and their associated booking offers | `user_id`, `event_id`, `quantity`, `booking_id` |
+| `admission_tickets` | individual QR tickets and check-ins | `booking_id`, `ticket_number`, `token`, `checked_at` |
+| `reviews` | event ratings and written reviews | `user_id`, `event_id`, `rating`, `body` |
+| `user_preferences` | optional private profile photo and account notification choices | `user_id`, `avatar_png`, `event_reminders`, `low_stock_alerts` |
+| `event_draft_addresses` | optional venue address staged for a draft | `event_id`, `address` |
+
+The six core tables come from `schema.sql`. Migration `V2__payments_and_seats.sql` adds reserved seating and demo payments. Migration `V3__participation.sql` adds the five participation tables. Migration `V4__account_preferences.sql` adds the optional per-user row. Accounts without a preferences row start with initials and both optional alerts on. The app uses `schema_migrations` to track applied versions.
+
+Migration `V5__event_drafts.sql` adds the draft status and staged venue addresses. Public queries omit drafts. Publishing applies the staged address, updates the event status, and writes an audit entry in one transaction.
 
 ## 2. ER diagram (matches `schema.sql`)
 
@@ -81,7 +93,7 @@ erDiagram
         smallint quantity
         decimal unit_price
         decimal total_amount
-        enum status "CONFIRMED|CANCELLED"
+        enum status "PENDING_PAYMENT|CONFIRMED|CANCELLED|EXPIRED"
         varchar request_key
         datetime booked_at
         datetime cancelled_at
@@ -165,15 +177,15 @@ COMMIT;                                                                -- any fa
 **Cancel** (`BookingService.cancel`)
 ```sql
 SELECT ... FROM bookings b ... WHERE b.booking_ref = ? FOR UPDATE OF b;
-UPDATE bookings SET status='CANCELLED', ... WHERE id = ? AND status='CONFIRMED';   -- 1 row only once
+UPDATE bookings SET status='CANCELLED', ... WHERE id = ? AND status IN ('CONFIRMED', 'PENDING_PAYMENT');   -- 1 row only once
 UPDATE events SET tickets_sold = tickets_sold - ? WHERE id = ? AND tickets_sold >= ?;
 COMMIT;
 ```
-The guarded `WHERE status='CONFIRMED'` means a second, simultaneous cancellation changes 0 rows, so **inventory is restored exactly once**.
+The guarded status update and row lock mean a second, simultaneous cancellation changes 0 rows, so **inventory is restored exactly once**.
 
-**Cancel event** (`EventService.cancel`): in one transaction, every confirmed booking is cancelled, `tickets_sold` is reset to 0 and the event is marked CANCELLED.
+**Cancel event** (`EventService.cancel`): in one transaction, every confirmed booking and unpaid hold is cancelled, `tickets_sold` is reset to 0 and the event is marked CANCELLED.
 
-**Why this is safe across many app instances:** locks, conditional updates and CHECK constraints live in MySQL, not in Java memory. `ConcurrencyIntegrationTest` fires 30 threads at a 10-ticket event and proves exactly 10 bookings succeed. The admin **Inventory** page also recomputes `SUM(quantity)` of confirmed bookings per event and flags any mismatch.
+**Why this is safe across many app instances:** locks, conditional updates and CHECK constraints live in MySQL, not in Java memory. `ConcurrencyIntegrationTest` fires 30 threads at a 10-ticket event and proves exactly 10 bookings succeed. The admin **Inventory** page also recomputes confirmed bookings plus unpaid holds per event and flags any mismatch.
 
 ## 8. Deletion and retention policy
 

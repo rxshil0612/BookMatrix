@@ -2,6 +2,7 @@ package com.bookmatrix.controller.admin;
 
 import com.bookmatrix.dto.Requests;
 import com.bookmatrix.dto.Views.BookingView;
+import com.bookmatrix.dto.Views.OverdueHoldView;
 import com.bookmatrix.security.SessionUser;
 import com.bookmatrix.service.BookingService;
 import com.bookmatrix.util.ApiResponse;
@@ -32,6 +33,12 @@ public class AdminBookingController {
                                                        @RequestParam(required = false) Integer page,
                                                        @RequestParam(required = false) Integer size) {
         return ApiResponse.ok(bookingService.listAll(q, status, eventId, null, PageRequest.of(page, size)));
+    }
+
+    @GetMapping("/overdue-holds")
+    public ApiResponse<PageResult<OverdueHoldView>> overdueHolds(@RequestParam(required = false) Integer page,
+                                                                 @RequestParam(required = false) Integer size) {
+        return ApiResponse.ok(bookingService.listOverdueHolds(PageRequest.of(page, size)));
     }
 
     @GetMapping("/{reference}")

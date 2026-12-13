@@ -4,6 +4,7 @@ import com.bookmatrix.model.Booking;
 import com.bookmatrix.model.BookingStatus;
 import com.bookmatrix.model.Payment;
 
+import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
@@ -47,11 +48,16 @@ public final class ReceiptBuilder {
             row(sb, "Seats", booking.getSeatLabels());
         }
         row(sb, "Price per ticket", Money.format(booking.getUnitPrice()));
-        row(sb, booking.getPaidAt() != null ? "Total paid" : "Total due", Money.format(booking.getTotalAmount()));
+        boolean charged = booking.getPaidAt() != null && booking.getTotalAmount().signum() > 0;
+        row(sb, charged ? "Total paid" : "Booking total", Money.format(booking.getTotalAmount()));
+        BigDecimal refund = BigDecimal.ZERO;
         for (Payment p : payments) {
             if (p.status() == Payment.Status.SUCCEEDED) {
                 row(sb, p.kind() == Payment.Kind.REFUND ? "Refunded to" : "Paid with", p.describeMethod());
                 row(sb, "Transaction", p.gatewayRef());
+                if (p.kind() == Payment.Kind.REFUND) {
+                    refund = refund.add(p.amount());
+                }
             }
         }
         if (booking.getStatus() == BookingStatus.CANCELLED && booking.getCancelledAt() != null) {
@@ -60,10 +66,17 @@ public final class ReceiptBuilder {
             if (booking.getCancellationReason() != null) {
                 row(sb, "Reason", booking.getCancellationReason());
             }
-            row(sb, "Refund", Money.format(booking.getTotalAmount()));
+            if (refund.signum() > 0) {
+                row(sb, "Refund", Money.format(refund));
+            }
+        }
+        if (!charged && (booking.getStatus() == BookingStatus.CANCELLED || booking.getStatus() == BookingStatus.EXPIRED)) {
+            sb.append("Nothing was charged.\n");
         }
         line(sb, '=');
-        center(sb, "Show this reference at the entrance.");
+        if (booking.getStatus() == BookingStatus.CONFIRMED) {
+            center(sb, "Open your booking for entry tickets.");
+        }
         return sb.toString();
     }
 

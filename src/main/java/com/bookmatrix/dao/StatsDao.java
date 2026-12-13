@@ -85,7 +85,7 @@ public class StatsDao extends JdbcDao {
      * One row per event: the stored counter next to inventory recomputed from bookings
      * (confirmed + held) and, for reserved seating, from the seats table.
      */
-    public record InventoryRow(long eventId, String title, String city, LocalDateTime startsAt, String status,
+    public record InventoryRow(long eventId, String title, String category, String city, LocalDateTime startsAt, String status,
                                boolean archived, int capacity, int ticketsSold, long confirmedTickets, long heldTickets,
                                Long seatsTaken, BigDecimal revenue) {
         public int available() {
@@ -99,17 +99,17 @@ public class StatsDao extends JdbcDao {
     }
 
     public List<InventoryRow> inventory(Connection conn, boolean includeArchived) throws SQLException {
-        String sql = "SELECT e.id, e.title, v.city, e.starts_at, e.status, e.archived_at, e.capacity, e.tickets_sold, "
+        String sql = "SELECT e.id, e.title, c.name AS category, v.city, e.starts_at, e.status, e.archived_at, e.capacity, e.tickets_sold, "
                 + "COALESCE(SUM(CASE WHEN b.status = 'CONFIRMED' THEN b.quantity END),0) AS confirmed_tickets, "
                 + "COALESCE(SUM(CASE WHEN b.status = 'PENDING_PAYMENT' THEN b.quantity END),0) AS held_tickets, "
                 + "COALESCE(SUM(CASE WHEN b.status = 'CONFIRMED' THEN b.total_amount END),0) AS revenue, "
                 + "CASE WHEN e.seating_type = 'RESERVED' THEN (SELECT COUNT(*) FROM event_seats s "
                 + "  WHERE s.event_id = e.id AND s.booking_id IS NOT NULL) END AS seats_taken "
-                + "FROM events e JOIN venues v ON v.id = e.venue_id LEFT JOIN bookings b ON b.event_id = e.id "
+                + "FROM events e JOIN venues v ON v.id = e.venue_id JOIN categories c ON c.id = e.category_id LEFT JOIN bookings b ON b.event_id = e.id "
                 + (includeArchived ? "" : "WHERE e.archived_at IS NULL ")
-                + "GROUP BY e.id, e.title, v.city, e.starts_at, e.status, e.archived_at, e.capacity, e.tickets_sold, e.seating_type "
+                + "GROUP BY e.id, e.title, c.name, v.city, e.starts_at, e.status, e.archived_at, e.capacity, e.tickets_sold, e.seating_type "
                 + "ORDER BY e.starts_at";
-        return queryList(conn, sql, rs -> new InventoryRow(rs.getLong("id"), rs.getString("title"), rs.getString("city"),
+        return queryList(conn, sql, rs -> new InventoryRow(rs.getLong("id"), rs.getString("title"), rs.getString("category"), rs.getString("city"),
                 dateTime(rs, "starts_at"), rs.getString("status"), rs.getObject("archived_at") != null,
                 rs.getInt("capacity"), rs.getInt("tickets_sold"), rs.getLong("confirmed_tickets"), rs.getLong("held_tickets"),
                 nullableLong(rs, "seats_taken"), rs.getBigDecimal("revenue")));

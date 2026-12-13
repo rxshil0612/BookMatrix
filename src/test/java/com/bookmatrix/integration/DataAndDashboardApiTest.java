@@ -80,8 +80,55 @@ class DataAndDashboardApiTest extends IntegrationTestBase {
     }
 
     @Test
+    void sampleDownloadRoundTripsReservedSeatsAndRejectsDuplicates() throws Exception {
+        Client admin = newAdmin();
+        String url = "/api/admin/data/sample-events.csv";
+        doGet(newMember(), url).andExpect(status().isForbidden());
+        String sample = doGet(admin, url).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(countRows("SELECT COUNT(*) FROM events")).isZero();
+        assertThat(upload(admin, "sample.csv", sample).at("/data/imported").asInt()).isEqualTo(14);
+        String exported = doGet(admin, "/api/admin/data/events.csv").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(exported).contains("RESERVED,12,15,0,SCHEDULED,false");
+        JsonNode retry = upload(admin, "events.csv", exported).at("/data");
+        assertThat(retry.at("/skipped").asInt()).isEqualTo(14);
+        for (JsonNode error : retry.at("/errors")) {
+            assertThat(error.get("message").asText()).contains("already exists");
+        }
+        assertThat(countRows("SELECT COUNT(*) FROM event_seats"))
+                .isEqualTo(countRows("SELECT SUM(capacity) FROM events"));
+    }
+
+    @Test
+    void exportedDraftStaysPrivateWhenImported() throws Exception {
+        Client admin = newAdmin();
+        Map<String, Object> form = eventForm("Private CSV event", now().plusDays(20), 350, 6);
+        form.put("featured", true);
+        form.put("seatingType", "RESERVED");
+        form.put("seatRows", 2);
+        form.put("seatsPerRow", 3);
+        long id = body(doPost(admin, "/api/admin/events?draft=true", form).andExpect(status().isCreated()))
+                .at("/data/id").asLong();
+        String csv = doGet(admin, "/api/admin/data/events.csv").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(csv).contains("RESERVED,2,3,0,DRAFT,false");
+        doDelete(admin, "/api/admin/events/" + id + "?draft=true", null).andExpect(status().isOk());
+
+        assertThat(upload(admin, "draft.csv", csv).at("/data/imported").asInt()).isEqualTo(1);
+        long imported = body(doGet(admin, "/api/admin/events?status=DRAFT")
+                .andExpect(jsonPath("$.data.items[0].venueAddress").value("Koregaon Park")))
+                .at("/data/items/0/id").asLong();
+        doGet(admin, "/api/admin/events/" + imported + "/seats").andExpect(jsonPath("$.data.available").value(6));
+        doGet(anonymous(), "/api/events/" + imported).andExpect(status().isNotFound());
+        doGet(anonymous(), "/api/home").andExpect(jsonPath("$.data.featured").isEmpty());
+    }
+
+    @Test
     void importRejectsBadFiles() throws Exception {
         Client admin = newAdmin();
+        assertThat(upload(admin, "events.csv", "title,Title\nA,B\n").at("/error/fields/file").asText())
+                .contains("Duplicate column");
         assertThat(upload(admin, "events.txt", HEADER).at("/error/fields/file").asText()).contains(".csv");
         assertThat(upload(admin, "events.csv", "").at("/error/fields/file").asText()).contains("empty");
         assertThat(upload(admin, "events.csv", "title,city\nA,B\n").at("/error/fields/file").asText()).contains("Missing required column");
@@ -140,6 +187,8 @@ class DataAndDashboardApiTest extends IntegrationTestBase {
         assertThat(d.at("/refunded").decimalValue()).isEqualByComparingTo("500");
         assertThat(d.at("/inconsistentEvents").asInt()).isZero();
         assertThat(d.at("/topEvents/0/title").asText()).isEqualTo("Dash");
+        assertThat(d.at("/topEvents/0/ticketsSold").asLong()).isEqualTo(1);
+        assertThat(d.at("/ticketsByCategory/Music").asLong()).isEqualTo(1);
         doGet(admin, "/api/admin/inventory").andExpect(jsonPath("$.data[0].consistent").value(true))
                 .andExpect(jsonPath("$.data[0].confirmedTickets").value(1));
         doGet(admin, "/api/admin/activity?limit=5").andExpect(jsonPath("$.data.length()").value(5));

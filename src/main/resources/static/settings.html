@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings — BookMatrix</title>
+  <link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+  <script src="/js/preferences.js"></script>
+  <link rel="stylesheet" href="/css/app.css?v=2026112505">
+  <link rel="stylesheet" href="/css/settings.css">
+  <script type="module" src="/js/pages/settings.js?v=20261213"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header id="site-header" class="site-header"></header>
+  <main id="main" tabindex="-1">
+    <div class="container settings">
+      <div class="page-head spread">
+        <div>
+          <h1>Settings</h1>
+          <p class="muted small" id="save-status" role="status">Changes save automatically in this browser.</p>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="reset-settings" type="button">Reset to defaults</button>
+      </div>
+      <form id="preferences">
+        <section class="card" aria-labelledby="appearance-heading">
+          <h2 id="appearance-heading">Appearance</h2>
+          <fieldset class="theme-options">
+            <legend class="visually-hidden">Theme</legend>
+            <label>
+              <span class="theme-preview light" aria-hidden="true"></span>
+              <input type="radio" name="theme" value="light">Light
+            </label>
+            <label>
+              <span class="theme-preview dark" aria-hidden="true"></span>
+              <input type="radio" name="theme" value="dark">Dark
+            </label>
+            <label>
+              <span class="theme-preview system" aria-hidden="true"></span>
+              <input type="radio" name="theme" value="system">System
+            </label>
+          </fieldset>
+          <label class="setting-row">
+            <span>Reduce motion<small>Limit animations and smooth scrolling.</small></span>
+            <input class="motion-switch" type="checkbox" name="reducedMotion" role="switch" aria-label="Reduce motion">
+          </label>
+          <div class="setting-row">
+            <label for="clock">Time format</label>
+            <select class="input" name="clock" id="clock">
+              <option value="12">12-hour (7:30 pm)</option>
+              <option value="24">24-hour (19:30)</option>
+            </select>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="defaults-heading">
+          <h2 id="defaults-heading">Event search</h2>
+          <p class="muted small">Start with these filters on Home and Events. You can change them for any search.</p>
+          <div class="search-defaults">
+            <div class="field">
+              <label for="city">Preferred city</label>
+              <select class="input" id="city" name="city" disabled><option value="">Any city</option></select>
+              <span id="city-note" class="small muted" role="status"></span>
+              <button type="button" class="linklike" id="retry-cities" hidden>Retry loading cities</button>
+            </div>
+            <div class="field">
+              <label for="tickets">Tickets needed</label>
+              <select class="input" name="tickets" id="tickets"><option value="">Any group size</option></select>
+            </div>
+          </div>
+        </section>
+      </form>
+      <section class="card" id="notification-settings" aria-labelledby="notification-settings-heading" hidden>
+        <h2 id="notification-settings-heading">Notifications</h2>
+        <p class="muted small">Choose which optional in-app alerts you receive. Booking updates, event changes, and waitlist offers stay on.</p>
+        <form id="notification-preferences">
+          <fieldset disabled>
+            <legend class="visually-hidden">Optional notifications</legend>
+            <label class="setting-row">
+              <span>Event reminders<small>Get a reminder within 24 hours of an event you booked.</small></span>
+              <input class="motion-switch" type="checkbox" name="eventReminders" role="switch" aria-label="Event reminders">
+            </label>
+            <label class="setting-row">
+              <span>Low-ticket alerts<small>Find out when a wishlisted event is nearly sold out.</small></span>
+              <input class="motion-switch" type="checkbox" name="lowStockAlerts" role="switch" aria-label="Low-ticket alerts">
+            </label>
+            <button class="btn" type="submit">Save notification preferences</button>
+          </fieldset>
+          <p class="small" id="notification-save-status" role="status"></p>
+          <button type="button" class="linklike" id="retry-notification-preferences" hidden>Retry loading preferences</button>
+        </form>
+      </section>
+      <section class="card" id="account-links" aria-labelledby="account-heading" hidden>
+        <h2 id="account-heading">Account</h2>
+        <div class="spread">
+          <a href="/profile.html#details-h">Edit profile ↗</a>
+          <a href="/profile.html#photo-h">Change profile photo ↗</a>
+          <a href="/profile.html#pw-h">Change password ↗</a>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer id="site-footer"></footer>
+</body>
+</html>

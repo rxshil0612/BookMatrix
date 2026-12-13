@@ -55,10 +55,21 @@ public class Event extends BaseEntity implements Comparable<Event> {
         return archivedAt != null;
     }
 
+    public boolean isDraft() {
+        return status == EventStatus.DRAFT;
+    }
+
+    public boolean isPubliclyVisible() {
+        return !isArchived() && !isDraft();
+    }
+
     /** Works out what to show the user. Order of checks matters: cancelled beats everything. */
     public EventDisplayStatus getDisplayStatus(LocalDateTime now) {
         if (isArchived()) {
             return EventDisplayStatus.ARCHIVED;
+        }
+        if (isDraft()) {
+            return EventDisplayStatus.DRAFT;
         }
         if (status == EventStatus.CANCELLED) {
             return EventDisplayStatus.CANCELLED;
@@ -84,6 +95,7 @@ public class Event extends BaseEntity implements Comparable<Event> {
             case COMPLETED -> Optional.of("This event has already finished.");
             case CANCELLED -> Optional.of("This event has been cancelled.");
             case ARCHIVED -> Optional.of("This event is no longer available.");
+            case DRAFT -> Optional.of("Publish this draft to open bookings.");
         };
     }
 

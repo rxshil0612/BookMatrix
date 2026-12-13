@@ -4,6 +4,7 @@ import com.bookmatrix.support.IntegrationTestBase;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +29,8 @@ class BookingApiTest extends IntegrationTestBase {
         assertThat(res.at("/data/booking/status").asText()).as("a paid event starts as a hold").isEqualTo("PENDING_PAYMENT");
         assertThat(res.at("/data/booking/payable").asBoolean()).isTrue();
         assertThat(res.at("/data/booking/holdExpiresAt").isNull()).isFalse();
+        assertThat(LocalDateTime.parse(res.at("/data/booking/cancellationDeadline").asText())).isEqualTo(
+                LocalDateTime.parse(res.at("/data/booking/eventStartsAt").asText()).minusHours(2));
         assertThat(res.at("/data/booking/userEmail").isNull()).as("customer view does not echo admin fields").isTrue();
         assertThat(ticketsSold(id)).as("held tickets already count against inventory").isEqualTo(3);
         doPost(member, "/api/bookings/" + ref + "/pay", GOOD_CARD).andExpect(status().isOk())

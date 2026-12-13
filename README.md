@@ -11,24 +11,29 @@ People can browse and search events, see live availability, book tickets, downlo
 **Visitors and members**
 - Register, log in and log out (BCrypt passwords, session cookie, CSRF protection, login throttling), with Show/Hide password buttons and a live password checklist
 - Home page with featured events, upcoming events, categories and search
-- Event discovery: search by name, venue, city, category or description; filters for category, city, dates, price and status; one-click date shortcuts (Today, This weekend, Next 7 days, This month); removable filter chips; sorting and pagination
+- Event discovery: search by name, venue, city, category or description; filter by the number of tickets needed (1–10); filters for category, city, dates, price and status; one-click date shortcuts (Today, This weekend, Next 7 days, This month); removable filter chips; sorting and pagination
 - Event pages with availability, status (upcoming, sold out, happening now, completed, cancelled) and booking eligibility
 - **Seat selection**: reserved-seating events show a live seat map (stage, rows A–Z, centre aisle). Pick up to 10 seats, remove them from the chips, and booked seats are greyed out for everyone. The database makes double-booking a seat impossible.
 - **Demo payment**: paid bookings hold your tickets or seats for 10 minutes while you pay by card or UPI through a built-in simulated gateway. It has a live card preview, a bank OTP step and a processing screen, and handles declines and retries. No real money moves.
 - Booking flow with clear steps: Seats/Tickets → Review → Payment → a confirmation ticket with a unique reference (e.g. `BM7K2Q9XWD`). A sticky "Book tickets" bar appears on phones.
 - Add to calendar (`.ics` for Google/Apple/Outlook), directions to the venue, copy-link sharing, and "Tomorrow" / "In 3 days" labels
 - My bookings: search, tabs (all, upcoming, past, cancelled), details, `.txt` receipt download
-- Cancellation up to 2 hours before the event, with an optional reason. Tickets go straight back on sale.
-- Profile: edit name and phone, change password, close the account
+- Cancellation up to 2 hours before the event, with the exact deadline shown on the booking page and an optional reason. Tickets go straight back on sale.
+- Profile: edit name and phone, upload or remove your private JPEG or PNG photo, change password, and close the account
+- Settings for appearance, reduced motion, time format, and default event filters in your browser. Event reminders and wishlist low-ticket alerts are optional account settings that follow you across devices.
+- Wishlist and in-app notifications for booking updates, event changes, reminders, and waitlist offers
+- Join a waitlist when there are too few tickets, then accept a free offer or pay for a timed hold
+- Download entry tickets as a PDF or show individual QR passes. Checked-in guests can review completed events.
 
 **Administrators**
 - Dashboard with real figures: revenue, refunds, tickets sold, inventory, bookings, events, users, best sellers, tickets by category, recent activity
-- Event CRUD: create, edit (capacity can never drop below tickets sold), feature, cancel (refunds every booking), delete or archive, restore
-- Inventory screen that cross-checks each event's counter against its confirmed bookings
+- Event management: save a private draft, preview the customer page and seat layout, publish, edit, feature, cancel, archive or delete, and restore archived events
+- Inventory reconciliation for confirmed tickets, held tickets, and assigned seats, with a list of overdue holds
+- QR ticket verification and check-in from the event details page
 - User management: search, filter, edit, activate/deactivate, change role, booking history (with last-admin and self-lockout protection)
 - Booking management: search, filter, details, cancellation
 - CSV import (validated row by row) and export, on-disk backups, audit log
-- Java Lab: runs the 12 syllabus demonstrations from the browser
+- Java Lab: search the 12 syllabus demonstrations by concept, run them in the browser and copy their output
 
 ---
 
@@ -47,7 +52,7 @@ People can browse and search events, see live availability, book tickets, downlo
 
 ---
 
-## Prerequisites (macOS)
+## Prerequisites
 
 ```bash
 java -version      # 21 or newer
@@ -56,23 +61,28 @@ mysql --version    # MySQL 8.0.16+ running locally
 node -v            # Node 18+ (only needed for the browser tests)
 ```
 
-With Homebrew: `brew install openjdk maven mysql node`, then `brew services start mysql`.
+On macOS, Homebrew can install these tools. On Windows, install a JDK, Maven, MySQL Server and Node.js, then ensure `java`, `mvn`, `mysql` and `node` are on your PATH. Start MySQL before running the app.
 
 ---
 
 ## Installation and database setup
 
-1. **Create the databases and a dedicated MySQL user** (once). Edit the password inside the script first:
-   ```bash
-   mysql -u root -p < scripts/setup-database.sql
-   ```
-   This creates `bookmatrix_dev` (the app's data) and `bookmatrix_test` (wiped by the automated tests). You do **not** create tables yourself: on every start-up the app runs `src/main/resources/db/schema.sql`, whose statements are all `CREATE TABLE IF NOT EXISTS`, so it works on an empty database.
+1. **Choose a running MySQL instance.** Use the same port throughout setup. The example uses 3306. For the separate BookMatrix instance on this laptop, use 3307. If you already have a configured installation, keep your existing `.env` and skip to [Running](#running).
 
-2. **Configure the connection.** Copy the example file and fill in your values:
-   ```bash
-   cp .env.example .env
+2. **Create local configuration files** from the project root. Git ignores both copies. On Windows, use PowerShell:
+   ```powershell
+   Copy-Item scripts/setup-database.sql scripts/setup-database.local.sql
+   Copy-Item .env.example .env
    ```
-   `.env` is git-ignored and is read automatically by Spring Boot. Settings:
+   On macOS or Linux, use `cp` in place of `Copy-Item`.
+
+3. **Create the databases and database user.** In the local SQL copy, replace both occurrences of the example password with the same strong password. Leave the tracked template unchanged. Open the local copy in MySQL Workbench as an administrator on your chosen instance and execute the entire script. Alternatively, from the project root, run this command in PowerShell or Bash, substituting your port:
+   ```sh
+   mysql -h 127.0.0.1 -P 3306 -u root -p -e "source scripts/setup-database.local.sql"
+   ```
+   This creates `bookmatrix_dev` for the app and `bookmatrix_test` for automated tests. Tests erase test data. The script leaves any existing user's password unchanged. Spring Boot creates the tables and applies migrations at startup.
+
+4. **Edit `.env`.** Set `DB_PASSWORD` to the database user's password, set the port in both JDBC URLs, and choose a separate administrator password. Spring Boot reads these values automatically.
 
    | Variable | Meaning |
    |---|---|
@@ -94,6 +104,20 @@ Public registration can only ever create normal members. The first admin is crea
 
 ## Running
 
+### Windows with the local BookMatrix database
+
+For a fresh clone, use [manual startup](#start-the-website-manually) below. The optional Windows launcher requires an existing local MySQL 8.0 installation with a private `.local-mysql/my.ini` and data directory. These are excluded from Git. On a machine already configured this way, run:
+
+```powershell
+.\scripts\start-bookmatrix.ps1
+```
+
+The script uses the existing MySQL configuration in `.local-mysql/my.ini` and the credentials in `.env`. It starts MySQL on port 3307, builds the application if the JAR is missing, and checks that the website and database are ready. Run it again to check the running instance. To rebuild after editing source files, stop the website and run `.\scripts\start-bookmatrix.ps1 -Build`.
+
+### Start the website manually
+
+Start the MySQL instance configured in `.env`, then run the website from the project folder:
+
 ```bash
 mvn spring-boot:run
 # or:  mvn -DskipTests package && java -jar target/bookmatrix.jar
@@ -101,7 +125,7 @@ mvn spring-boot:run
 
 Open **http://localhost:8080**. Health check: `curl localhost:8080/api/health`.
 
-**Sample events (optional):** log in as admin → **Import & export** → upload `data/sample-events.csv` (14 events, all with reserved seating so every event shows the seat map). The import goes through the same validation as the admin form, so this is real application data, not hard-coded content. If an event date has passed by the time you import, that row is reported as invalid and skipped.
+**Sample events (optional):** log in as admin → **Import & export** → **Download sample CSV** → upload the downloaded file. Its 14 reserved-seating events are dated in the future. Downloading does not modify MySQL. The source template is `data/sample-events.csv`. The import validates every row, and uploading it twice reports duplicates.
 
 ### Demo payment: test details
 
@@ -131,15 +155,15 @@ Or open **Admin → Java Lab** and click a demo. See [docs/SYLLABUS_MAPPING.md](
 ## Tests
 
 ```bash
-mvn test                       # 116 JUnit tests: unit, integration, API, concurrency (uses bookmatrix_test)
+mvn test                       # JUnit unit, integration, API and concurrency tests (uses bookmatrix_test)
 
-# real-browser tests (the app must be running on :8080)
+# Point the real-browser tests at a separate app instance with sample events imported.
 cd e2e
 npm install
-npx playwright test            # 24 tests incl. seat selection + payment; uses your installed Google Chrome
+npx playwright test            # real-browser suite including seat selection and payment; uses your installed Google Chrome
 npx playwright show-report     # HTML report
 ```
-Integration tests refuse to run unless the database name ends with `_test`, so development data is never wiped. Browser tests create their own users and events, and a global teardown archives the test events. Results are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md), and screenshots are in `docs/screenshots/`.
+Java integration tests use `TEST_DB_URL` and refuse to wipe a database whose name lacks the `_test` suffix. Run Playwright against an app instance connected to a dedicated test schema and set `BASE_URL` to that instance. Browser tests register users, create bookings, and archive test events. The HTML report and JSON results are written under `e2e/`. Screenshots go to `docs/screenshots/` by default. Set `E2E_SCREENSHOT_DIR` to generate them elsewhere.
 
 ---
 
@@ -202,7 +226,7 @@ BookMatrix/
 | Symptom | Fix |
 |---|---|
 | Log shows "BookMatrix cannot use the MySQL database right now" and API calls return 503 | MySQL is stopped or `.env` is wrong. Start MySQL (`brew services start mysql`) and check `DB_URL`/`DB_USERNAME`/`DB_PASSWORD`. The app retries automatically, so no restart is needed. |
-| `Access denied for user 'bookmatrix'` | Password in `.env` does not match `scripts/setup-database.sql`. |
+| `Access denied for user 'bookmatrix'` | Check the MySQL port and the existing account's password in `.env`. The setup script only sets a password when creating a user. |
 | `Your password does not satisfy the current policy requirements` when running the setup script | MySQL's password policy is on. Use upper and lower case, a digit and a symbol. |
 | Log warns "No administrator exists yet" | Set `BOOKMATRIX_ADMIN_EMAIL`/`BOOKMATRIX_ADMIN_PASSWORD` in `.env` and restart. |
 | "Too many failed login attempts" | 5 wrong passwords lock that email for 5 minutes (or restart the app). |

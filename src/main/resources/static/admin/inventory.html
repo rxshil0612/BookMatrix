@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Inventory — BookMatrix Admin</title>
   <link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/css/app.css?v=2026112505">
-  <script type="module" src="/js/admin/inventory.js?v=2026112505"></script>
+  <script src="/js/preferences.js"></script>
+  <link rel="stylesheet" href="/css/app.css?v=20261213">
+  <script type="module" src="/js/admin/inventory.js?v=20261213"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -16,8 +17,17 @@
     <main id="main" class="admin-main" tabindex="-1">
       <div class="page-title"><div><p class="eyebrow">Monitor</p><h1>Inventory</h1></div>
         <label class="checkbox"><input type="checkbox" id="include-archived"> Include archived</label></div>
-      <p class="muted small" style="max-width:70ch">“Sold + held” is the counter stored on each event. It must equal the paid tickets plus the tickets held for unpaid bookings, and for reserved seating also the seats taken. Any mismatch is flagged here.</p>
+      <p class="muted small" style="max-width:70ch">“Sold + held” is the counter stored on each event. It must equal the confirmed tickets plus the tickets held for unpaid bookings, and for reserved seating also the seats taken. Any mismatch is flagged here.</p>
       <div id="summary" style="margin-bottom:16px"></div>
+      <section class="card" aria-labelledby="overdue-holds-heading" style="margin-bottom:20px">
+        <div class="spread">
+          <h2 id="overdue-holds-heading" style="margin:0">Overdue holds</h2>
+          <button class="btn btn-secondary btn-sm" type="button" id="refresh-holds">Refresh holds</button>
+        </div>
+        <p class="small muted" style="margin-top:8px">These bookings are still marked as holding tickets past their deadline. A hold can appear here briefly before the next automatic release.</p>
+        <div id="overdue-holds"></div>
+        <nav id="overdue-pagination" class="pagination" aria-label="Overdue holds pages" hidden></nav>
+      </section>
       <div id="table"></div>
     </main>
   </div>

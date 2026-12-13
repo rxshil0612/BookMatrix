@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Java Lab — BookMatrix Admin</title>
   <link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+  <script src="/js/preferences.js"></script>
   <link rel="stylesheet" href="/css/app.css?v=2026112505">
   <script type="module" src="/js/admin/java-lab.js?v=2026112505"></script>
 </head>
@@ -15,10 +16,21 @@
     <aside class="admin-side" id="admin-side" aria-label="Admin navigation"></aside>
     <main id="main" class="admin-main" tabindex="-1">
       <div class="page-title"><div><p class="eyebrow">Syllabus</p><h1>Java Lab</h1></div></div>
-      <p class="muted" style="max-width:72ch">Each demonstration is real Java code in <span class="mono">com.bookmatrix.demo</span>. Pick one and run it on the server; the output appears below exactly as it would in a terminal.</p>
-      <div class="lab"><div class="lab-list" id="demo-list" role="group" aria-label="Demonstrations"></div>
-        <section><div class="spread" style="margin-bottom:8px"><strong id="demo-title">Choose a demonstration</strong><span class="small muted" id="demo-meta"></span></div>
-          <pre class="console" id="console" aria-live="polite">Output will appear here.</pre></section></div>
+      <p class="muted" style="max-width:72ch">Explore the Java concepts used by BookMatrix. Each demonstration runs real code from <span class="mono">com.bookmatrix.demo</span> on the server.</p>
+      <div class="lab">
+        <section class="lab-browser card" aria-label="Java demonstrations">
+          <label for="demo-search" class="label">Find a concept</label>
+          <input class="input" id="demo-search" type="search" placeholder="Try JDBC, threads, streams..." autocomplete="off">
+          <p class="small muted" id="demo-count" role="status"></p>
+          <div class="lab-list" id="demo-list" role="group" aria-label="Demonstrations"></div>
+        </section>
+        <section class="lab-output card" aria-label="Demonstration output">
+          <div class="lab-output-head"><div><p class="eyebrow">Live output</p><h2 id="demo-title">Choose a demonstration</h2><p class="small muted" id="demo-topics">Select a concept to see what its Java code prints.</p></div>
+            <button type="button" class="btn btn-secondary btn-sm" id="copy-demo" disabled>Copy output</button></div>
+          <p class="small muted" id="demo-meta" role="status"></p>
+          <pre class="console" id="console" aria-live="polite">Output will appear here.</pre>
+        </section>
+      </div>
     </main>
   </div>
 </body>

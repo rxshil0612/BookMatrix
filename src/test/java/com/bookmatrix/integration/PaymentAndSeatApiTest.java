@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -128,6 +129,116 @@ class PaymentAndSeatApiTest extends IntegrationTestBase {
     }
 
     @Test
+    void inventoryFailureRollsBackExpiryAndOtherHoldsStillExpire() throws Exception {
+        Client member = newMember();
+        Client admin = newAdmin();
+        long brokenEvent = reservedEvent(admin, "Inventory mismatch", 1, 2);
+        long healthyEvent = createUpcomingEvent("Healthy inventory", 5, "100");
+        String brokenHold = body(doPost(member, "/api/bookings", seatRequest(brokenEvent, "A1", "A2"))
+                .andExpect(status().isCreated())).at("/data/booking/reference").asText();
+        String healthyHold = book(member, healthyEvent, 1);
+        String activeHold = book(member, healthyEvent, 1);
+        String overdueHolds = "/api/admin/bookings/overdue-holds";
+
+        // Simulate inventory drift while the booking and its two seat assignments still exist.
+        int changed = db.query(conn -> eventDao.releaseTickets(conn, brokenEvent, 2));
+        assertThat(changed).isEqualTo(1);
+        setHoldExpiry(brokenHold, now().minusMinutes(2));
+        setHoldExpiry(healthyHold, now().minusMinutes(1));
+
+        doGet(admin, overdueHolds + "?page=1&size=1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalItems").value(2))
+                .andExpect(jsonPath("$.data.items[0].reference").value(brokenHold))
+                .andExpect(jsonPath("$.data.items[0].eventTitle").value("Inventory mismatch"))
+                .andExpect(jsonPath("$.data.items[0].quantity").value(2))
+                .andExpect(jsonPath("$.data.items[0].seatLabels").value("A1, A2"))
+                .andExpect(jsonPath("$.data.items[0].holdExpiresAt").isString());
+        doGet(admin, overdueHolds + "?page=2&size=1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].reference").value(healthyHold));
+        assertThat(bookingService.expireStaleHolds()).isEqualTo(1);
+        doGet(member, "/api/bookings/" + brokenHold)
+                .andExpect(jsonPath("$.data.status").value("PENDING_PAYMENT"));
+        doGet(anonymous(), "/api/events/" + brokenEvent + "/seats")
+                .andExpect(jsonPath("$.data.taken.length()").value(2));
+        doGet(member, "/api/bookings/" + healthyHold)
+                .andExpect(jsonPath("$.data.status").value("EXPIRED"));
+        doGet(member, "/api/bookings/" + activeHold)
+                .andExpect(jsonPath("$.data.payable").value(true));
+        assertThat(ticketsSold(healthyEvent)).isEqualTo(1);
+        doGet(admin, overdueHolds).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalItems").value(1))
+                .andExpect(jsonPath("$.data.items[0].reference").value(brokenHold));
+        assertThat(countRows("SELECT COUNT(*) FROM notifications WHERE title = 'Hold expired'")).isEqualTo(1);
+        assertThat(countRows("SELECT COUNT(*) FROM audit_log WHERE action = 'BOOKING_EXPIRED'")).isEqualTo(1);
+
+        int repaired = db.query(conn -> eventDao.reserveTickets(conn, brokenEvent, 2, now()));
+        assertThat(repaired).isEqualTo(1);
+        assertThat(bookingService.expireStaleHolds()).isEqualTo(1);
+        doGet(member, "/api/bookings/" + brokenHold).andExpect(jsonPath("$.data.status").value("EXPIRED"));
+        doGet(anonymous(), "/api/events/" + brokenEvent + "/seats")
+                .andExpect(jsonPath("$.data.available").value(2))
+                .andExpect(jsonPath("$.data.taken").isEmpty());
+        assertThat(bookingService.expireStaleHolds()).isZero();
+        doGet(admin, overdueHolds).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+    }
+
+    @Test
+    void expiredPaidWaitlistOfferPassesItsSeatsToTheNextGroup() throws Exception {
+        Client buyer = newMember();
+        Client first = newMember();
+        Client second = newMember();
+        long event = reservedEvent(newAdmin(), "Paid waitlist expiry", 1, 2);
+        String original = body(doPost(buyer, "/api/bookings", seatRequest(event, "A1", "A2"))
+                .andExpect(status().isCreated())).at("/data/booking/reference").asText();
+        doPost(buyer, "/api/bookings/" + original + "/pay", GOOD_CARD).andExpect(status().isOk());
+        for (Client guest : List.of(first, second)) {
+            doPost(guest, "/api/me/waitlist/" + event, Map.of("quantity", 2)).andExpect(status().isOk());
+        }
+        doPost(buyer, "/api/bookings/" + original + "/cancel", null).andExpect(status().isOk());
+        String firstOffer = waitlistOffer(first);
+        doGet(second, "/api/me/notifications").andExpect(jsonPath("$.data.unread").value(0));
+
+        setHoldExpiry(firstOffer, now().minusMinutes(1));
+        assertThat(bookingService.expireStaleHolds()).isEqualTo(1);
+        doGet(first, "/api/bookings/" + firstOffer)
+                .andExpect(jsonPath("$.data.status").value("EXPIRED"))
+                .andExpect(jsonPath("$.data.payments").isEmpty());
+        String secondOffer = waitlistOffer(second);
+        assertThat(secondOffer).isNotEqualTo(firstOffer);
+        doGet(second, "/api/bookings/" + secondOffer)
+                .andExpect(jsonPath("$.data.status").value("PENDING_PAYMENT"))
+                .andExpect(jsonPath("$.data.seatLabels").value("A1, A2"));
+        assertThat(countRows("""
+                SELECT COUNT(*) FROM event_seats s JOIN bookings b ON b.id = s.booking_id
+                WHERE b.booking_ref = ?
+                """, secondOffer)).isEqualTo(2);
+        assertThat(ticketsSold(event)).isEqualTo(2);
+        doPost(second, "/api/bookings/" + secondOffer + "/pay", GOOD_CARD)
+                .andExpect(jsonPath("$.data.booking.status").value("CONFIRMED"));
+    }
+
+    private String waitlistOffer(Client member) throws Exception {
+        String reference = body(doGet(member, "/api/me/notifications")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.notices[0].title").value("Tickets available")))
+                .at("/data/waiting/0/reference").asText();
+        assertThat(reference).isNotBlank();
+        return reference;
+    }
+
+    private void setHoldExpiry(String reference, LocalDateTime expiresAt) {
+        int updated = db.query(conn -> {
+            try (var statement = conn.prepareStatement("UPDATE bookings SET hold_expires_at = ? WHERE booking_ref = ?")) {
+                statement.setObject(1, expiresAt);
+                statement.setString(2, reference);
+                return statement.executeUpdate();
+            }
+        });
+        assertThat(updated).isEqualTo(1);
+    }
+
+    @Test
     void freeEventsConfirmWithoutPayment() throws Exception {
         long id = createUpcomingEvent("Free Talk", 10, "0");
         Client member = newMember();
@@ -147,6 +258,10 @@ class PaymentAndSeatApiTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.message").value("Hold released. Nothing was charged."));
         assertThat(ticketsSold(id)).isZero();
         assertThat(countRows("SELECT COUNT(*) FROM payments")).isZero();
+        String receipt = doGet(member, "/api/bookings/" + ref + "/receipt").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(receipt).contains("CANCELLED BOOKING", "Nothing was charged.")
+                .doesNotContain("Refund", "Total due", "Show this reference at the entrance.");
     }
 
     @Test

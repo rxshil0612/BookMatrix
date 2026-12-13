@@ -24,6 +24,16 @@
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>core</artifactId>
+            <version>3.5.3</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.5</version>
+        </dependency>
         <!-- REST controllers + embedded Tomcat + JSON (Jackson) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -56,6 +66,14 @@
 
     <build>
         <finalName>bookmatrix</finalName>
+        <resources>
+            <resource><directory>src/main/resources</directory></resource>
+            <resource>
+                <directory>data</directory>
+                <targetPath>samples</targetPath>
+                <includes><include>sample-events.csv</include></includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

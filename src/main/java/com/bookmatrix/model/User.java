@@ -14,6 +14,7 @@ public class User extends BaseEntity {
     private LocalDateTime updatedAt;
     private LocalDateTime lastLoginAt;
     private LocalDateTime deactivatedAt;
+    private boolean hasAvatar;
 
     public User() {
         super();
@@ -58,4 +59,6 @@ public class User extends BaseEntity {
     public void setLastLoginAt(LocalDateTime lastLoginAt) { this.lastLoginAt = lastLoginAt; }
     public LocalDateTime getDeactivatedAt() { return deactivatedAt; }
     public void setDeactivatedAt(LocalDateTime deactivatedAt) { this.deactivatedAt = deactivatedAt; }
+    public boolean hasAvatar() { return hasAvatar; }
+    public void setHasAvatar(boolean hasAvatar) { this.hasAvatar = hasAvatar; }
 }

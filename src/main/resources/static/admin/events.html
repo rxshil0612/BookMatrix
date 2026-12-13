@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Events — BookMatrix Admin</title>
   <link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+  <script src="/js/preferences.js"></script>
   <link rel="stylesheet" href="/css/app.css?v=2026112505">
   <script type="module" src="/js/admin/events.js?v=2026112505"></script>
 </head>
@@ -19,7 +20,7 @@
         <label class="visually-hidden" for="a-q">Search</label><input class="input" id="a-q" name="q" type="search" maxlength="100" placeholder="Search title, venue, city">
         <label class="visually-hidden" for="a-status">Status</label>
         <select class="input" id="a-status" name="status">
-          <option value="ALL">All statuses</option><option value="UPCOMING">Upcoming</option><option value="SOLD_OUT">Sold out</option>
+          <option value="ALL">All statuses</option><option value="DRAFT">Drafts</option><option value="UPCOMING">Upcoming</option><option value="SOLD_OUT">Sold out</option>
           <option value="LIVE">Live</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option>
         </select>
         <label class="visually-hidden" for="a-cat">Category</label><select class="input" id="a-cat" name="category"><option value="">All categories</option></select>

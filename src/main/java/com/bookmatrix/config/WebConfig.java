@@ -45,7 +45,8 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(databaseReadyInterceptor).addPathPatterns("/api/**");
         registry.addInterceptor(authInterceptor).addPathPatterns("/api/**");
         registry.addInterceptor(pageAccessInterceptor)
-                .addPathPatterns("/admin", "/admin/**", "/bookings.html", "/booking.html", "/profile.html", "/checkout.html");
+                .addPathPatterns("/admin", "/admin/**", "/bookings.html", "/booking.html", "/profile.html", "/checkout.html",
+                        "/notifications.html", "/wishlist.html");
     }
 
     @Override

@@ -36,6 +36,11 @@ public class AdminDataController {
         this.dataService = dataService;
     }
 
+    @GetMapping("/sample-events.csv")
+    public ResponseEntity<String> sampleEvents() {
+        return csv("sample-events.csv", dataService.sampleEventsCsv());
+    }
+
     @GetMapping("/events.csv")
     public ResponseEntity<String> exportEvents() {
         return csv("bookmatrix-events.csv", dataService.exportEventsCsv());

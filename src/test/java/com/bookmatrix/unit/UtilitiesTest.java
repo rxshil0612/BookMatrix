@@ -2,6 +2,7 @@ package com.bookmatrix.unit;
 
 import com.bookmatrix.model.Booking;
 import com.bookmatrix.model.BookingStatus;
+import com.bookmatrix.model.Payment;
 import com.bookmatrix.util.BookingReferenceGenerator;
 import com.bookmatrix.util.Money;
 import com.bookmatrix.util.PageRequest;
@@ -73,6 +74,7 @@ class UtilitiesTest {
         b.setReference("BM23456789");
         b.setStatus(BookingStatus.CANCELLED);
         b.setBookedAt(LocalDateTime.of(2026, 12, 1, 10, 0));
+        b.setPaidAt(b.getBookedAt().plusMinutes(1));
         b.setCancelledAt(LocalDateTime.of(2026, 12, 2, 10, 0));
         b.setCancellationReason("Change of plans");
         b.setEventTitle("Indie Night");
@@ -82,8 +84,12 @@ class UtilitiesTest {
         b.setQuantity(2);
         b.setUnitPrice(new BigDecimal("799.00"));
         b.setTotalAmount(new BigDecimal("1598.00"));
-        String receipt = ReceiptBuilder.receipt(b);
-        assertThat(receipt).contains("BM23456789", "CANCELLED BOOKING", "Indie Night", "Rs. 1,598.00", "Change of plans", "Refund");
+        Payment refund = new Payment(1, 1, b.getReference(), Payment.Kind.REFUND, Payment.Status.SUCCEEDED,
+                b.getTotalAmount(), Payment.Method.UPI, null, null, "test@bank", "RF-" + b.getReference(),
+                null, b.getCancelledAt());
+        String receipt = ReceiptBuilder.receipt(b, List.of(refund));
+        assertThat(receipt).contains("BM23456789", "CANCELLED BOOKING", "Indie Night", "Rs. 1,598.00", "Change of plans",
+                "Refund", "RF-BM23456789").doesNotContain("Total due", "Show this reference at the entrance.");
         assertThat(ReceiptBuilder.confirmationMessage(b)).contains("2 tickets", "Indie Night", "BM23456789");
     }
 }

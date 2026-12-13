@@ -40,8 +40,12 @@ public class SeatDao extends JdbcDao {
     }
 
     public List<SeatRow> seatMap(Connection conn, long eventId) throws SQLException {
+        return seatMap(conn, eventId, false);
+    }
+
+    public List<SeatRow> seatMap(Connection conn, long eventId, boolean lock) throws SQLException {
         return queryList(conn, "SELECT row_label, seat_number, booking_id FROM event_seats WHERE event_id = ? "
-                        + "ORDER BY row_label, seat_number",
+                        + "ORDER BY row_label, seat_number" + (lock ? " FOR UPDATE" : ""),
                 rs -> new SeatRow(rs.getString("row_label") + rs.getInt("seat_number"), rs.getObject("booking_id") != null),
                 eventId);
     }

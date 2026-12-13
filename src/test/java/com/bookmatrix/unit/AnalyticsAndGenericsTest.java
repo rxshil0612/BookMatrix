@@ -57,11 +57,15 @@ class AnalyticsAndGenericsTest {
     @Test
     void topSellingRevenueAndConsistency() {
         List<InventoryRow> rows = List.of(
-                new InventoryRow(1, "X", "Pune", now, "SCHEDULED", false, 100, 70, 60, 10, null, new BigDecimal("700")),
-                new InventoryRow(2, "Y", "Pune", now, "SCHEDULED", false, 100, 90, 89, 0, null, new BigDecimal("900")),
-                new InventoryRow(3, "Z", "Pune", now, "SCHEDULED", false, 100, 0, 0, 0, 0L, BigDecimal.ZERO),
-                new InventoryRow(4, "W", "Pune", now, "SCHEDULED", false, 20, 4, 4, 0, 3L, BigDecimal.ZERO));
+                new InventoryRow(1, "X", "Music", "Pune", now, "SCHEDULED", false, 100, 70, 60, 10, null, new BigDecimal("700")),
+                new InventoryRow(2, "Y", "Music", "Pune", now, "SCHEDULED", false, 100, 90, 89, 0, null, new BigDecimal("900")),
+                new InventoryRow(3, "Z", "Music", "Pune", now, "SCHEDULED", false, 100, 0, 0, 0, 0L, BigDecimal.ZERO),
+                new InventoryRow(4, "W", "Music", "Pune", now, "SCHEDULED", false, 20, 4, 4, 0, 3L, BigDecimal.ZERO));
         assertThat(EventAnalytics.topSelling(rows, 5)).extracting(InventoryRow::title).containsExactly("Y", "X", "W");
+        assertThat(EventAnalytics.confirmedByCategory(rows)).containsEntry("Music", 153L);
+        var held = new InventoryRow(5, "Held", "Music", "Pune", now, "SCHEDULED", false,
+                100, 100, 0, 100, null, BigDecimal.ZERO);
+        assertThat(EventAnalytics.topSelling(List.of(held), 5)).isEmpty();
         assertThat(EventAnalytics.totalRevenue(rows)).isEqualByComparingTo("1600");
         assertThat(EventAnalytics.countInconsistent(rows)).as("Y: 90 != 89 booked; W: 4 sold but only 3 seats").isEqualTo(2);
         assertThat(rows.get(0).consistent()).as("70 sold = 60 paid + 10 held").isTrue();

@@ -1,5 +1,6 @@
 -- One-time MySQL setup for BookMatrix. Run as a MySQL administrator (e.g. root):
---   mysql -u root -p < scripts/setup-database.sql
+-- Copy to scripts/setup-database.local.sql before changing the password.
+--   mysql -h 127.0.0.1 -P 3306 -u root -p -e "source scripts/setup-database.local.sql"
 -- Then put the same password in .env as DB_PASSWORD.
 -- The TABLES are created automatically by the application on start-up (db/schema.sql).
 

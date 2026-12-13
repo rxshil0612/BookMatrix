@@ -86,6 +86,8 @@ public abstract class JdbcDao {
                 ps.setBigDecimal(index, d);
             } else if (value instanceof Boolean b) {
                 ps.setBoolean(index, b);
+            } else if (value instanceof byte[] bytes) {
+                ps.setBytes(index, bytes);
             } else if (value instanceof Enum<?> e) {
                 ps.setString(index, e.name());
             } else if (value instanceof LocalDateTime || value instanceof LocalDate) {

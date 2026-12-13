@@ -192,7 +192,7 @@ A class that splits a character stream into tokens such as words and numbers (`T
 
 ## Testing
 **Q: How did you test the project?**
-145 JUnit tests (unit tests for rules, CSV, streams, generics and concurrency demos; integration tests with real MySQL through MockMvc covering every API, permission and edge case; concurrency tests with real threads) plus 24 Playwright tests in a real Chrome browser for the full user and admin journeys, negative cases, responsive layouts and usability helpers.
+JUnit tests (unit tests for rules, CSV, streams, generics and concurrency demos; integration tests with real MySQL through MockMvc covering every API, permission and edge case; concurrency tests with real threads) plus Playwright tests in a real Chrome browser for the full user and admin journeys, negative cases, responsive layouts and usability helpers.
 
 **Q: How did you test concurrency?**
 30 threads, released together by a CountDownLatch, try to book a 10-ticket event. The test asserts exactly 10 succeed, 20 are rejected and the database shows 10 sold. Similar tests cover the last ticket, retries with the same key and simultaneous cancellations.

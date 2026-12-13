@@ -16,6 +16,7 @@ test('user journey: register → book → cancel → profile → logout', async 
   const problems = watchConsole(page);
   const email = uniqueEmail('user');
   const password = 'firstPass123';
+  const avatar = page.getByRole('link', { name: 'Open your profile', exact: true });
 
   await test.step('1-4 home page loads with real events and no console errors', async () => {
     await page.goto('/');
@@ -44,7 +45,9 @@ test('user journey: register → book → cancel → profile → logout', async 
     await page.fill('#password', password);
     await page.click('#login-form button[type=submit]');
     await expect(page.locator('#main-nav')).toContainText('My bookings');
-    await expect(page.locator('.nav-user')).toHaveText('Priya Sharma');
+    await expect(avatar).toHaveText('PS');
+    await expect(avatar).toHaveCSS('border-radius', '50%');
+    await expect(avatar).toHaveCSS('border-top-width', '0px');
   });
 
   await test.step('8-10 browse, search and filter events', async () => {
@@ -102,6 +105,7 @@ test('user journey: register → book → cancel → profile → logout', async 
     await page.click(`.booking-row:has-text("${reference}")`);
     await expect(page.locator('.mono').first()).toHaveText(reference);
     await expect(page.locator('#booking-root')).toContainText('Total paid');
+    await expect(page.locator('#cancel-area')).toContainText('Cancel by');
   });
 
   await test.step('18-19 cancel the booking through the confirmation dialog', async () => {
@@ -122,14 +126,29 @@ test('user journey: register → book → cancel → profile → logout', async 
   });
 
   await test.step('21 update profile', async () => {
-    await page.click('#main-nav >> text=Profile');
+    await expect(page.locator('#main-nav a[href="/profile.html"]')).toHaveCount(1);
+    await avatar.click();
+    await expect(avatar).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('#account-info')).toContainText(email);
-    await page.fill('#fullName', 'Priya S. Sharma');
+    await page.fill('#fullName', 'Priya Rao');
     await page.fill('#phone', '+91 98200 12345');
     await page.click('#profile-form button[type=submit]');
     await expect(page.locator('.toast').last()).toContainText('Profile updated');
-    await expect(page.locator('.nav-user')).toHaveText('Priya S. Sharma');
+    await expect(avatar).toHaveText('PR');
     await shot(page, '08-profile');
+
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await expect(avatar).toHaveText('PR');
+    const bounds = await avatar.boundingBox();
+    expect(bounds.width).toBe(bounds.height);
+    await avatar.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/profile\.html$/);
+    await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+    await page.setViewportSize(desktop);
   });
 
   await test.step('22 change password', async () => {

@@ -1,5 +1,30 @@
 # BookMatrix — Test report
 
+## Event drafts update for 13 December 2026
+
+The full Java suite passed **159 / 159 tests** against a separate MySQL test schema. The full Chrome suite passed **37 / 37 tests** against the isolated BookMatrix instance with 14 imported sample events.
+
+The new checks cover draft privacy across search, event details, seat maps, wishlist and booking, the admin preview and publish flow, stale draft actions, the future-date check, and draft preservation through CSV export and re-import. The preview was also checked at desktop and phone widths.
+
+## Profile photo and notification settings update for 13 December 2026
+
+The full Java suite passed **156 / 156 tests** against a separate MySQL test schema. The full Chrome suite passed **36 / 36 tests** against the isolated BookMatrix instance.
+
+The new tests cover avatar upload, invalid images, private access, replacement and removal, initials fallback, and persistence across sign-ins. They also verify that optional reminders and low-ticket alerts respect each member's saved choices while booking confirmations still arrive. The browser rerun wrote screenshots to a separate folder through `E2E_SCREENSHOT_DIR`.
+
+## Update for 13 December 2026
+
+The full Java suite passed **154 / 154 tests** with no failures, errors or skips. The full Playwright suite passed **35 / 35 tests** in Google Chrome with no retries or skips. Both runs used a separate MySQL database on port 3307. For the browser run, a separate BookMatrix instance served the 14 events imported from the bundled sample CSV.
+
+The browser suite covered customer and admin workflows, manual seat selection, paid waitlist offers, QR ticket check-in, settings, wishlist, reviews, and mobile layouts. A new payment regression verified that a released unpaid hold shows no balance due and no refund in the customer and admin booking views. The receipt confirms that nothing was charged.
+
+Local results are available in `target/surefire-reports/`, `e2e/test-results/results.json`, and `e2e/playwright-report/index.html`.
+
+## Update: 2026-12-12 (Windows setup and CE4 interface refinement)
+
+On Windows with JDK 26, MySQL 8.0.46 and Google Chrome, `mvn test` passed **147 / 147 tests** with no failures, errors or skips. The full `npx playwright test` run passed **26 / 26 browser tests**. These runs used the local `bookmatrix_test` database and the development database with 14 imported sample events. The browser suite included the new booking cancellation deadline and searchable Java Lab checks. Reports are generated in `target/surefire-reports/` and `e2e/test-results/results.json` (both local build output).
+
+
 All results below come from **real executions** on 2026-11-25 00:37 (macOS, JDK 27, MySQL 8.0.46, Google Chrome via Playwright 1.65). This file was generated from `target/surefire-reports/*.xml` and `e2e/test-results/results.json`.
 
 ## Update: 2026-11-25 (UI redesign, seat selection, demo payment)

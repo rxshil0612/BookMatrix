@@ -137,9 +137,14 @@ test('admin journey: dashboard → event CRUD → users → bookings → invento
 
   await test.step('java lab runs a demo', async () => {
     await page.click('.admin-side >> text=Java Lab');
+    await page.fill('#demo-search', 'JDBC');
+    await expect(page.locator('[data-demo="jdbc"]')).toBeVisible();
+    await expect(page.locator('[data-demo="race"]')).toHaveCount(0);
+    await page.fill('#demo-search', '');
     await page.click('[data-demo="race"]');
     await expect(page.locator('#console')).toContainText('OVERSOLD', { timeout: 20000 });
     await expect(page.locator('#console')).toContainText('synchronized method');
+    await expect(page.locator('#copy-demo')).toBeEnabled();
     await shot(page, '17-admin-java-lab');
   });
 

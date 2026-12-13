@@ -5,6 +5,7 @@ import com.bookmatrix.dto.Views.BookingView;
 import com.bookmatrix.dto.Views.DeleteOutcome;
 import com.bookmatrix.dto.Views.EventCancelled;
 import com.bookmatrix.dto.Views.EventView;
+import com.bookmatrix.dto.Views.SeatMapView;
 import com.bookmatrix.model.Category;
 import com.bookmatrix.security.SessionUser;
 import com.bookmatrix.service.BookingService;
@@ -51,14 +52,27 @@ public class AdminEventController {
         return ApiResponse.ok(eventService.getForAdmin(id));
     }
 
+    @GetMapping("/events/{id}/seats")
+    public ApiResponse<SeatMapView> seats(@PathVariable long id) {
+        return ApiResponse.ok(bookingService.seatMap(id, true));
+    }
+
     @PostMapping("/events")
-    public ResponseEntity<ApiResponse<EventView>> create(SessionUser admin, @RequestBody Requests.EventForm body) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(eventService.create(admin, body), "Event created."));
+    public ResponseEntity<ApiResponse<EventView>> create(SessionUser admin, @RequestBody Requests.EventForm body,
+                                                         @RequestParam(defaultValue = "false") boolean draft) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok(eventService.create(admin, body, draft), draft ? "Draft saved." : "Event created."));
     }
 
     @PutMapping("/events/{id}")
-    public ApiResponse<EventView> update(SessionUser admin, @PathVariable long id, @RequestBody Requests.EventForm body) {
-        return ApiResponse.ok(eventService.update(admin, id, body), "Event updated.");
+    public ApiResponse<EventView> update(SessionUser admin, @PathVariable long id, @RequestBody Requests.EventForm body,
+                                         @RequestParam(defaultValue = "false") boolean draft) {
+        return ApiResponse.ok(eventService.update(admin, id, body, draft), draft ? "Draft saved." : "Event updated.");
+    }
+
+    @PostMapping("/events/{id}/publish")
+    public ApiResponse<EventView> publish(SessionUser admin, @PathVariable long id) {
+        return ApiResponse.ok(eventService.publishDraft(admin, id), "Event published.");
     }
 
     @PostMapping("/events/{id}/cancel")
@@ -74,8 +88,9 @@ public class AdminEventController {
     }
 
     @DeleteMapping("/events/{id}")
-    public ApiResponse<DeleteOutcome> delete(SessionUser admin, @PathVariable long id) {
-        DeleteOutcome outcome = eventService.delete(admin, id);
+    public ApiResponse<DeleteOutcome> delete(SessionUser admin, @PathVariable long id,
+                                             @RequestParam(defaultValue = "false") boolean draft) {
+        DeleteOutcome outcome = eventService.delete(admin, id, draft);
         return ApiResponse.ok(outcome, outcome.message());
     }
 

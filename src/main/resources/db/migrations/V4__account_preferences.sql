@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS user_preferences (
+    user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    avatar_png MEDIUMBLOB,
+    event_reminders BOOLEAN NOT NULL DEFAULT TRUE,
+    low_stock_alerts BOOLEAN NOT NULL DEFAULT TRUE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

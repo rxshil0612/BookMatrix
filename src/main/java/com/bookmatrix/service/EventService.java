@@ -6,6 +6,7 @@ import com.bookmatrix.dao.BookingDao;
 import com.bookmatrix.dao.CategoryDao;
 import com.bookmatrix.dao.EventDao;
 import com.bookmatrix.dao.PaymentDao;
+import com.bookmatrix.dao.ParticipationDao;
 import com.bookmatrix.dao.SeatDao;
 import com.bookmatrix.dao.StatsDao;
 import com.bookmatrix.dao.VenueDao;
@@ -65,11 +66,15 @@ public class EventService {
     private final EventFormValidator formValidator;
     private final SeatDao seatDao;
     private final PaymentDao paymentDao;
+    private final ParticipationDao activity;
+    private final BookingService bookings;
 
     public EventService(Database db, EventDao eventDao, CategoryDao categoryDao, VenueDao venueDao,
                         BookingDao bookingDao, StatsDao statsDao, AuditLogDao auditLogDao, TimeProvider time,
                         BookMatrixProperties properties, EventFormValidator formValidator, SeatDao seatDao,
-                        PaymentDao paymentDao) {
+                        PaymentDao paymentDao, ParticipationDao activity, BookingService bookings) {
+        this.activity = activity;
+        this.bookings = bookings;
         this.db = db;
         this.eventDao = eventDao;
         this.categoryDao = categoryDao;
@@ -90,14 +95,14 @@ public class EventService {
         EventSearchCriteria criteria = parseCriteria(params, admin);
         PageRequest page = PageRequest.of(parseInt(params.get("page"), "page"), parseInt(params.get("size"), "size"));
         LocalDateTime now = time.now();
-        return db.query(conn -> PageResult.of(eventDao.search(conn, criteria, page, now), page,
+        return db.inTransaction(conn -> PageResult.of(eventDao.search(conn, criteria, page, now), page,
                 eventDao.count(conn, criteria, now))).map(e -> toView(e, now));
     }
 
-    /** Public event page. Archived events are hidden from the public (404). */
+    /** Public event page. Drafts and archived events return 404. */
     public EventView getPublic(long id) {
         Event event = load(id);
-        if (event.isArchived()) {
+        if (!event.isPubliclyVisible()) {
             throw new EventNotFoundException(id);
         }
         return toView(event, time.now());
@@ -122,7 +127,7 @@ public class EventService {
             List<CategoryView> categories = categoryDao.findAll(conn).stream()
                     .map(c -> new CategoryView(c.id(), c.name(), c.slug(), c.description(), counts.getOrDefault(c.id(), 0L)))
                     .toList();
-            return new HomeView(featured, soon, categories, venueDao.distinctCities(conn),
+            return new HomeView(featured, soon, categories, venueDao.upcomingCities(conn, now),
                     eventDao.count(conn, upcoming, now));
         });
     }
@@ -138,32 +143,38 @@ public class EventService {
 
     // ================================================================== admin CRUD
 
-    public EventView create(SessionUser admin, Requests.EventForm form) {
+    public EventView create(SessionUser admin, Requests.EventForm form, boolean draft) {
         LocalDateTime now = time.now();
         Event event = formValidator.validate(form, null, now);
+        if (draft) event.setStatus(EventStatus.DRAFT);
         long id = db.inTransaction(conn -> {
             Category category = categoryDao.findById(conn, event.getCategoryId())
                     .orElseThrow(() -> ValidationException.forField("categoryId", "Choose a valid category."));
-            Venue venue = venueDao.findOrCreate(conn, event.getVenueName(), event.getCity(), event.getVenueAddress(), now);
+            Venue venue = venueDao.findOrCreate(conn, event.getVenueName(), event.getCity(),
+                    draft ? null : event.getVenueAddress(), now);
             event.setVenueId(venue.id());
             if (eventDao.existsSlot(conn, event.getTitle(), venue.id(), event.getStartsAt(), null)) {
                 throw new ConflictException("DUPLICATE_EVENT", "An event with this title already exists at this venue and time.");
             }
             long newId = eventDao.insert(conn, event, admin.id(), now);
+            if (draft) eventDao.saveDraftAddress(conn, newId, event.getVenueAddress());
             if (event.isReservedSeating()) {
                 seatDao.generateSeats(conn, newId, event.getSeatRows(), event.getSeatsPerRow());
             }
-            auditLogDao.insert(conn, admin.id(), "EVENT_CREATED", "EVENT", newId,
+            auditLogDao.insert(conn, admin.id(), draft ? "EVENT_DRAFT_CREATED" : "EVENT_CREATED", "EVENT", newId,
                     event.getTitle() + " (" + category.name() + ")", now);
             return newId;
         });
         return getForAdmin(id);
     }
 
-    public EventView update(SessionUser admin, long id, Requests.EventForm form) {
+    public EventView update(SessionUser admin, long id, Requests.EventForm form, boolean draftOnly) {
         LocalDateTime now = time.now();
         return db.inTransaction(conn -> {
             Event current = eventDao.findByIdForUpdate(conn, id).orElseThrow(() -> new EventNotFoundException(id));
+            if (draftOnly && !current.isDraft()) {
+                throw new ConflictException("DRAFT_CHANGED", "The event has been published. Open the event again before editing it.");
+            }
             EventDisplayStatus state = current.getDisplayStatus(now);
             if (state == EventDisplayStatus.CANCELLED || state == EventDisplayStatus.COMPLETED) {
                 throw new ConflictException("EVENT_LOCKED", "Cancelled or completed events cannot be edited; they are kept as history.");
@@ -183,7 +194,8 @@ public class EventService {
             }
             categoryDao.findById(conn, changed.getCategoryId())
                     .orElseThrow(() -> ValidationException.forField("categoryId", "Choose a valid category."));
-            Venue venue = venueDao.findOrCreate(conn, changed.getVenueName(), changed.getCity(), changed.getVenueAddress(), now);
+            Venue venue = venueDao.findOrCreate(conn, changed.getVenueName(), changed.getCity(),
+                    current.isDraft() ? null : changed.getVenueAddress(), now);
             changed.setVenueId(venue.id());
             if (eventDao.existsSlot(conn, changed.getTitle(), venue.id(), changed.getStartsAt(), id)) {
                 throw new ConflictException("DUPLICATE_EVENT", "Another event with this title already exists at this venue and time.");
@@ -197,7 +209,30 @@ public class EventService {
                     seatDao.generateSeats(conn, id, changed.getSeatRows(), changed.getSeatsPerRow());
                 }
             }
+            if (current.isDraft()) {
+                eventDao.saveDraftAddress(conn, id, changed.getVenueAddress());
+            } else {
+                activity.eventChanged(conn, changed, false, now);
+                bookings.offerWaiting(conn, id, now);
+            }
             auditLogDao.insert(conn, admin.id(), "EVENT_UPDATED", "EVENT", id, describeChanges(current, changed), now);
+            return toView(eventDao.findById(conn, id).orElseThrow(), now);
+        });
+    }
+
+    public EventView publishDraft(SessionUser admin, long id) {
+        return db.inTransaction(conn -> {
+            Event event = eventDao.findByIdForUpdate(conn, id).orElseThrow(() -> new EventNotFoundException(id));
+            LocalDateTime now = time.now();
+            if (!event.isDraft()) {
+                throw new ConflictException("NOT_DRAFT", "Only a draft can be published.");
+            }
+            if (!event.getStartsAt().isAfter(now)) {
+                throw new ConflictException("DRAFT_START_PASSED", "Edit the draft and choose a future start time before publishing.");
+            }
+            venueDao.applyDraftAddress(conn, id);
+            eventDao.publishDraft(conn, id, now);
+            auditLogDao.insert(conn, admin.id(), "EVENT_PUBLISHED", "EVENT", id, event.getTitle(), now);
             return toView(eventDao.findById(conn, id).orElseThrow(), now);
         });
     }
@@ -211,6 +246,9 @@ public class EventService {
         LocalDateTime now = time.now();
         return db.inTransaction(conn -> {
             Event event = eventDao.findByIdForUpdate(conn, id).orElseThrow(() -> new EventNotFoundException(id));
+            if (event.isDraft()) {
+                throw new ConflictException("EVENT_IS_DRAFT", "Delete the draft if you no longer need it.");
+            }
             if (event.getStatus() == EventStatus.CANCELLED) {
                 throw new ConflictException("NO_CHANGE", "This event is already cancelled.");
             }
@@ -218,6 +256,7 @@ public class EventService {
                 throw new ConflictException("EVENT_COMPLETED", "This event has already finished and cannot be cancelled.");
             }
             String bookingReason = "Event cancelled by organiser" + (reason == null ? "" : ": " + reason);
+            activity.eventChanged(conn, event, true, now);
             int refunds = paymentDao.refundAllForEvent(conn, id, now);      // refund paid bookings first (they are still CONFIRMED)
             int cancelledBookings = bookingDao.cancelAllForEvent(conn, id, admin.id(), TextUtils.truncate(bookingReason, 255), now);
             seatDao.releaseForEvent(conn, id);
@@ -237,10 +276,13 @@ public class EventService {
      *                                  event is cancelled or completed, so ticket holders are never
      *                                  left with an invisible event.
      */
-    public DeleteOutcome delete(SessionUser admin, long id) {
+    public DeleteOutcome delete(SessionUser admin, long id, boolean draftOnly) {
         LocalDateTime now = time.now();
         return db.inTransaction(conn -> {
             Event event = eventDao.findByIdForUpdate(conn, id).orElseThrow(() -> new EventNotFoundException(id));
+            if (draftOnly && !event.isDraft()) {
+                throw new ConflictException("DRAFT_CHANGED", "The event has been published. Open the event again before deleting it.");
+            }
             if (bookingDao.countForEvent(conn, id) == 0) {
                 eventDao.deleteById(conn, id);
                 auditLogDao.insert(conn, admin.id(), "EVENT_DELETED", "EVENT", id, event.getTitle(), now);
@@ -339,6 +381,10 @@ public class EventService {
     EventSearchCriteria parseCriteria(Map<String, String> p, boolean admin) {
         String text = TextUtils.truncate(TextUtils.clean(p.get("q")), MAX_SEARCH_LENGTH);
         Integer categoryId = parseInt(p.get("category"), "category");
+        Integer minTickets = parseInt(p.get("minTickets"), "minTickets");
+        if (minTickets != null && (minTickets < 1 || minTickets > maxPerBooking)) {
+            throw ValidationException.forField("minTickets", "Choose between 1 and " + maxPerBooking + " tickets.");
+        }
         String city = TextUtils.truncate(TextUtils.clean(p.get("city")), 80);
         LocalDate from = parseDate(p.get("from"), "from");
         LocalDate to = parseDate(p.get("to"), "to");
@@ -355,7 +401,7 @@ public class EventService {
         ArchiveFilter archive = admin ? ArchiveFilter.parse(p.get("archived")) : ArchiveFilter.EXCLUDE;
         boolean featured = "true".equalsIgnoreCase(p.get("featured"));
         EventSort sort = EventSort.parse(p.get("sort"));
-        return new EventSearchCriteria(text, categoryId, city, from, to, min, max, lifecycle, archive, featured, sort);
+        return new EventSearchCriteria(text, categoryId, city, from, to, min, max, minTickets, lifecycle, archive, admin, featured, sort);
     }
 
     /** Wrapper-class parsing: Integer.parseInt throws NumberFormatException for "abc". */

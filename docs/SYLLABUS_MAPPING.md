@@ -72,7 +72,7 @@ Paths are relative to `src/main/java/com/bookmatrix/`.
 | TreeSet | `CollectionsDemo` | – | Sorted unique cities | Lab `collections` |
 | HashMap | `service/EventService.home()` (category counts), `DataTransferService.headerIndex()` (CSV column → index) | `put`, `getOrDefault` | Fast lookups | App: home page category counts |
 | LinkedHashMap | `validation/Validator.errors`, `dao/StatsDao.fixedTotals()` | `putIfAbsent` | Field errors keep form order; dashboard metrics keep order | App: submit an empty registration form |
-| TreeMap | `analytics/EventAnalytics.ticketsByCategory()` | `groupingBy(..., TreeMap::new, ...)` | Tickets per category, sorted A→Z | App: Admin dashboard |
+| TreeMap | `analytics/EventAnalytics.confirmedByCategory()` | `groupingBy(..., TreeMap::new, ...)` | Confirmed tickets per category, sorted A→Z | App: Admin dashboard |
 | Queue | `demo/BookingRequestQueue` | `put`/`take` | Producer-consumer buffer | Lab `producer-consumer` |
 | Deque | `CollectionsDemo` (`ArrayDeque` as an undo stack and a queue) | `push`, `pop`, `offer`, `poll` | LIFO + FIFO | Lab `collections` |
 | PriorityQueue | `CollectionsDemo` | `poll()` | VIP requests are served first | Lab `collections` |
@@ -169,7 +169,7 @@ Viva: generics catch type errors at compile time and remove casts. `? extends` =
 | Character streams, FileWriter, BufferedWriter | `DataTransferService.writeCsvFile()` | `BufferedWriter(FileWriter(file, UTF_8))` | Backup CSV files | App: backup |
 | FileReader, BufferedReader | `demo/DemoRunner.loadEnv()` (reads `.env`), `db/DatabaseInitializer.runScript()` (reads `schema.sql`), `FileHandlingDemo` | `readLine()` | – | Lab `files` |
 | StreamTokenizer | `FileHandlingDemo` | `nextToken()`, `TT_WORD`, `TT_NUMBER` | Splits an order line into words and numbers | Lab `files` |
-| CSV (commas, quotes, newlines, empty values) | `fileio/CsvParser.parse()`, `fileio/CsvWriter.escape()` | character state machine | RFC 4180 reading and writing | Test `CsvTest`; App: import `data/sample-events.csv` |
+| CSV (commas, quotes, newlines, empty values) | `fileio/CsvParser.parse()`, `fileio/CsvWriter.escape()` | character state machine | RFC 4180 reading and writing | Test `CsvTest`; App: download then import the sample CSV |
 | Collection import / export | `DataTransferService.importEvents()` / `exportEventsCsv()`; `FileHandlingDemo` round trip | – | CSV ⇄ `List<Event>` | App: Import & export |
 | Validation of imported data | `DataTransferService.toEvent()` → `EventFormValidator.validate()` | – | Missing columns, wrong types, invalid rows, duplicates (file and database) | Test `DataAndDashboardApiTest.importValidatesEveryRow` |
 | Exception-safe resource management | all of the above | try-with-resources; `FileNotFoundException`, `CsvFormatException` | – | Lab `files` |

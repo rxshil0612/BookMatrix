@@ -15,18 +15,20 @@ public record EventSearchCriteria(
         LocalDate dateTo,
         BigDecimal minPrice,
         BigDecimal maxPrice,
+        Integer minTickets,
         EventLifecycleFilter lifecycle,
         ArchiveFilter archive,
+        boolean includeDrafts,
         boolean featuredOnly,
         EventSort sort) {
 
     public static EventSearchCriteria upcoming() {
-        return new EventSearchCriteria(null, null, null, null, null, null, null,
-                EventLifecycleFilter.UPCOMING, ArchiveFilter.EXCLUDE, false, EventSort.DATE_ASC);
+        return new EventSearchCriteria(null, null, null, null, null, null, null, null,
+                EventLifecycleFilter.UPCOMING, ArchiveFilter.EXCLUDE, false, false, EventSort.DATE_ASC);
     }
 
     public EventSearchCriteria withFeaturedOnly() {
-        return new EventSearchCriteria(text, categoryId, city, dateFrom, dateTo, minPrice, maxPrice,
-                lifecycle, archive, true, sort);
+        return new EventSearchCriteria(text, categoryId, city, dateFrom, dateTo, minPrice, maxPrice, minTickets,
+                lifecycle, archive, includeDrafts, true, sort);
     }
 }
