@@ -210,6 +210,11 @@ BookMatrix/
 
 ---
 
+## Project team
+
+- [rxshil0612](https://github.com/rxshil0612)
+- [BhanuBhasker](https://github.com/BhanuBhasker)
+
 ## Troubleshooting
 
 | Symptom | Fix |
