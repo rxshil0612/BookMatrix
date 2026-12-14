@@ -30,8 +30,6 @@
 - **Import & export** lets you load events from a CSV file, download reports and save CSV backups.
 - **Java Lab** lets you run 12 Java demonstrations in the browser.
 
-![BookMatrix home page showing event search and a featured concert](docs/assets/home.png)
-
 ## Technology stack
 
 | Part | Technology |
