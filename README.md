@@ -2,7 +2,7 @@
 
 **BookMatrix** is a Java web application for finding events and booking tickets. You can choose seats, pay with a demo card or UPI, and download a QR ticket. Organisers use the admin dashboard to manage events, bookings and payments.
 
-[Features](#features) · [First-time setup](#installation-and-database-setup) · [Run the project](#running) · [Documentation](#documentation)
+[Features](#features) · [Architecture](#architecture) · [First-time setup](#installation-and-database-setup) · [Run the project](#running) · [Documentation](#documentation)
 
 ## Features
 
@@ -10,7 +10,7 @@
 
 - **Find events** by name, venue, city, date, price or number of tickets.
 - **Book tickets** for up to 10 people. For events with reserved seating, choose seats on the map.
-- **Try a payment** by card or UPI. BookMatrix holds your seats for 10 minutes. No real money changes hands.
+- **Try a demo payment** by card or UPI. The default hold lasts up to 10 minutes and ends sooner if the event starts.
 - **Join the waitlist** if there aren’t enough tickets. Check the notification centre for an offer.
 - **Manage bookings** in one place. Download a receipt or QR ticket, add the event to your calendar or cancel up to two hours before it starts.
 - **Save favourites** to your wishlist and turn on reminders or low-ticket alerts.
@@ -22,7 +22,7 @@
 
 - **Dashboard** shows sales, refunds, popular events and recent activity.
 - **Events** lets you save a draft, preview the seating layout, publish an event or cancel it.
-- **Bookings** lets you find a reservation, check its status or cancel it.
+- **Bookings** lets you find a reservation, check its status or cancel it when eligible. A check-in prevents cancellation of that individual booking.
 - **Users** lets you manage accounts, change roles and view booking history.
 - **Payments** shows successful payments, declined attempts and refunds.
 - **Inventory** shows which tickets are booked, temporarily held or available.
@@ -39,6 +39,24 @@
 | Frontend | HTML, CSS and JavaScript |
 | Build | Maven |
 | Testing | JUnit, MockMvc and Playwright |
+
+## Architecture
+
+One Spring Boot application serves both the customer and admin pages and the JSON API. The frontend uses HTML, CSS and JavaScript. Java applies the booking rules, and MySQL stores events, accounts, bookings, tickets and payment records.
+
+```mermaid
+flowchart TD
+    WEB["Customer and admin pages"] -->|JSON requests| CHECK["Spring MVC request checks"]
+    CHECK --> API["REST controllers"]
+    API --> RULES["Java services and transactions"]
+    RULES --> DAO["Data access classes"]
+    DAO -->|Prepared statements via JDBC| DB[("MySQL 8")]
+    RULES --> PAY["Demo card and UPI gateway"]
+```
+
+When someone books a seat, the browser sends the selection to the booking controller. The booking service checks the reviewed price and locks the event row while it reserves capacity and claims the selected seats. MySQL commits those changes together or rolls them back if a seat is unavailable. Once payment succeeds, the customer can download a QR ticket.
+
+[Architecture and request flow](docs/ARCHITECTURE.md) · [Database tables and relationships](docs/DATABASE.md) · [Website screenshots](docs/screenshots)
 
 ## Prerequisites
 
@@ -103,11 +121,11 @@ If you already have the project’s local MySQL setup on port 3307, run this com
 .\scripts\start-bookmatrix.ps1
 ```
 
-This starts the local database and website. The script needs the private `.local-mysql/my.ini` file on this laptop. For a fresh clone, use the manual option below.
+This starts the local database and website using the existing `.local-mysql/my.ini` configuration. For a fresh clone, use the manual option below.
 
 ### Start the website manually
 
-Start MySQL, then run the following command in the folder containing `pom.xml`.
+On Windows, macOS or Linux, start MySQL and run the following command in the folder containing `pom.xml`.
 
 ```sh
 mvn spring-boot:run
