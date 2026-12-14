@@ -31,6 +31,7 @@ test('admin journey: dashboard → event CRUD → users → bookings → invento
     await page.selectOption('#categoryId', { label: 'Comedy' });
     await page.fill('#venueName', 'Laugh Store');
     await page.fill('#city', 'Pune');
+    await page.fill('#venueAddress', '1 Test Entrance Road');
     await page.fill('#startsAt', isoLocal(15, 20));
     await page.fill('#endsAt', isoLocal(15, 22));
     await page.fill('#ticketPrice', '300');
@@ -47,9 +48,15 @@ test('admin journey: dashboard → event CRUD → users → bookings → invento
     await expect(page.locator('#form-title')).toHaveText('Edit event');
     await page.fill('#ticketPrice', '350');
     await page.fill('#capacity', '50');
+    await expect(page.locator('#venueAddress')).toHaveValue('1 Test Entrance Road');
+    await page.fill('#venueAddress', '');
     await page.click('#save-btn');
     await expect(page.locator('.metric:has-text("Capacity") .value')).toHaveText('50');
     await expect(page.locator('#event-root')).toContainText('₹350');
+    await expect(page.locator('#event-root')).not.toContainText('1 Test Entrance Road');
+    await page.click('a.btn:has-text("Edit")');
+    await expect(page.locator('#venueAddress')).toHaveValue('');
+    await page.goto(`/admin/event.html?id=${eventId}`);
   });
 
   await test.step('9-10 search and filter events', async () => {

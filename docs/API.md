@@ -117,6 +117,8 @@ Revenue = sum of `total_amount` over CONFIRMED bookings (a booking counts as pai
 
 Drafts use the same required event fields and stay private until publication. Publishing checks the start time again. Draft venue addresses are staged separately and applied to the shared venue record at publication. CSV imports preserve rows marked `DRAFT` in the optional status column.
 
+When editing a published event, send `"venueAddress": ""` to clear the optional address. Omitting the field preserves the saved address. Events with the same venue name and city share that address.
+
 ## Admin: users
 
 | Method | Endpoint | Body / params | Success | Errors |

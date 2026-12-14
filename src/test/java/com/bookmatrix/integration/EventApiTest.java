@@ -192,6 +192,30 @@ class EventApiTest extends IntegrationTestBase {
     }
 
     @Test
+    void blankVenueAddressClearsTheSharedAddressAndAnOmittedFieldPreservesIt() throws Exception {
+        Client admin = newAdmin();
+        var start = now().plusDays(3);
+        var form = eventForm("Address edit", start, 0, 6);
+        long id = body(doPost(admin, "/api/admin/events", form).andExpect(status().isCreated())).at("/data/id").asLong();
+        long otherId = body(doPost(admin, "/api/admin/events", eventForm("Same venue", start.plusDays(1), 0, 6))
+                .andExpect(status().isCreated())).at("/data/id").asLong();
+        String adminPath = "/api/admin/events/" + id;
+        form.put("venueAddress", "New entrance");
+        doPut(admin, adminPath, form).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.venueAddress").value("New entrance"));
+
+        form.remove("venueAddress");
+        doPut(admin, adminPath, form).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.venueAddress").value("New entrance"));
+
+        form.put("venueAddress", "  ");
+        doPut(admin, adminPath, form).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.venueAddress").isEmpty());
+        doGet(admin, adminPath).andExpect(jsonPath("$.data.venueAddress").isEmpty());
+        doGet(anonymous(), "/api/events/" + otherId).andExpect(jsonPath("$.data.venueAddress").isEmpty());
+    }
+
+    @Test
     void capacityCannotDropBelowTicketsSold() throws Exception {
         Client admin = newAdmin();
         long id = body(doPost(admin, "/api/admin/events", eventForm("Cap Test", now().plusDays(7), 100, 10))).at("/data/id").asLong();

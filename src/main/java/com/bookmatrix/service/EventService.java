@@ -192,8 +192,7 @@ public class EventService {
             }
             categoryDao.findById(conn, changed.getCategoryId())
                     .orElseThrow(() -> ValidationException.forField("categoryId", "Choose a valid category."));
-            Venue venue = venueDao.findOrCreate(conn, changed.getVenueName(), changed.getCity(),
-                    current.isDraft() ? null : changed.getVenueAddress(), now);
+            Venue venue = venueDao.findOrCreate(conn, changed.getVenueName(), changed.getCity(), null, now);
             changed.setVenueId(venue.id());
             if (eventDao.existsSlot(conn, changed.getTitle(), venue.id(), changed.getStartsAt(), id)) {
                 throw new ConflictException("DUPLICATE_EVENT", "Another event with this title already exists at this venue and time.");
@@ -210,6 +209,9 @@ public class EventService {
             if (current.isDraft()) {
                 eventDao.saveDraftAddress(conn, id, changed.getVenueAddress());
             } else {
+                if (form.venueAddress() != null) {
+                    venueDao.setAddress(conn, venue.id(), changed.getVenueAddress());
+                }
                 if (changed.getStartsAt().isBefore(current.getStartsAt())) {
                     bookingDao.capHoldsAtStart(conn, id, changed.getStartsAt());
                 }

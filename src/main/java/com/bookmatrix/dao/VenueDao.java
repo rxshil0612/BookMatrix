@@ -51,6 +51,11 @@ public class VenueDao extends JdbcDao {
                 rs -> rs.getString(1), now);
     }
 
+    /** An explicit edit can clear the optional address shared by events at this venue. */
+    public void setAddress(Connection conn, int venueId, String address) throws SQLException {
+        update(conn, "UPDATE venues SET address = ? WHERE id = ?", address, venueId);
+    }
+
     public void applyDraftAddress(Connection conn, long eventId) throws SQLException {
         update(conn, """
                 UPDATE venues v JOIN events e ON e.venue_id=v.id

@@ -25,7 +25,8 @@
           <div class="field"><label for="imageUrl">Image URL <span class="muted">(optional)</span></label><input class="input" id="imageUrl" name="imageUrl" type="url" maxlength="500" placeholder="https://…"></div>
           <div class="field"><label for="venueName">Venue</label><input class="input" id="venueName" name="venueName" maxlength="120" required></div>
           <div class="field"><label for="city">City</label><input class="input" id="city" name="city" maxlength="80" required></div>
-          <div class="field span-2"><label for="venueAddress">Venue address <span class="muted">(optional)</span></label><input class="input" id="venueAddress" name="venueAddress" maxlength="255"></div>
+          <div class="field span-2"><label for="venueAddress">Venue address <span class="muted">(optional)</span></label><input class="input" id="venueAddress" name="venueAddress" maxlength="255" aria-describedby="venue-address-hint">
+            <p class="small muted" id="venue-address-hint">Editing the address updates other events at the same venue. Leave it blank to clear it when editing a published event.</p></div>
           <div class="field"><label for="startsAt">Starts</label><input class="input" id="startsAt" name="startsAt" type="datetime-local" required></div>
           <div class="field"><label for="endsAt">Ends</label><input class="input" id="endsAt" name="endsAt" type="datetime-local" required></div>
           <div class="field"><label for="ticketPrice">Ticket price (₹)</label><input class="input" id="ticketPrice" name="ticketPrice" type="number" min="0" step="0.01" required><span class="hint">Use 0 for free events.</span></div>

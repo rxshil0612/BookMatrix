@@ -1,5 +1,11 @@
 # BookMatrix — Test report
 
+## Optional venue address fix on 14 December 2026
+
+Maven built successfully and all 173 Java tests passed. The admin browser journey confirmed that clearing the optional venue address saved an empty value and that reopening the editor kept it empty. The Java regression checks that omitting the field preserves the saved address and that a cleared address applies to other events at the same venue.
+
+The full Chrome run passed 40 of 41 scenarios. The remaining expired-session test timed out when its fixture cleared the session before the bookings page loaded. After the test was updated to wait for the initial view, the expired-session scenario passed three isolated reruns.
+
 ## Final project verification on 14 December 2026
 
 The clean-copy build passed **172 of 172 Java tests** and **41 of 41 Chrome tests**. Tests started with a disposable MySQL installation and loaded 14 sample events. The build on localhost had identical Java classes, resources and dependency libraries. The homepage returned HTTP 200, and the application and database both reported UP.

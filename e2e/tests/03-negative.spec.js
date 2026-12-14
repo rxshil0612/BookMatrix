@@ -128,6 +128,7 @@ test('expired session sends the user back to login', async ({ page, context, pla
   await registerViaApi(playwright, baseURL, email, 'password123');
   await login(page, email, 'password123');
   await page.goto('/bookings.html');
+  await expect(page.getByText('No bookings yet', { exact: true })).toBeVisible();
   // simulate the server-side session expiring: the browser still sends a cookie that is no longer valid
   await context.clearCookies();   // WebKit would otherwise keep the real cookie next to the fake one
   await context.addCookies([{ name: 'BMSESSION', value: 'expired-session-id', url: baseURL }]);
