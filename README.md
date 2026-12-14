@@ -2,7 +2,7 @@
 
 **BookMatrix** is a Java web application for finding events and booking tickets. You can choose seats, pay with a demo card or UPI, and download a QR ticket. Organisers use the admin dashboard to manage events, bookings and payments.
 
-[Features](#features) · [Architecture](#architecture) · [First-time setup](#installation-and-database-setup) · [Run the project](#running) · [Documentation](#documentation)
+[Features](#features) · [Architecture](#architecture) · [First-time setup](#installation-and-database-setup) · [Run the project](#running) · [Project structure](#project-structure) · [Documentation](#documentation)
 
 ## Features
 
@@ -167,46 +167,57 @@ The [test report](docs/TEST_REPORT.md) records 172 Java tests and 41 browser tes
 
 ## Project structure
 
-<details>
-<summary>See what each folder contains</summary>
+The repository root is the folder containing `pom.xml`. This tree shows the versioned folders and the main files to look for.
 
-```
+```text
 BookMatrix/
-├── pom.xml                         Maven build (Spring Boot, MySQL driver, BCrypt, exec plugin)
-├── .env.example                    configuration template (.env itself is git-ignored)
-├── data/sample-events.csv          sample events for the CSV import
-├── scripts/setup-database.sql      one-time MySQL database + user setup
-├── docs/                           all documentation + screenshots
-├── e2e/                            Playwright browser tests
+├── pom.xml                         Maven build and dependencies
+├── .env.example                    Template for local MySQL and admin settings
+├── data/
+│   └── sample-events.csv           Sample catalogue for CSV import
+├── docs/
+│   ├── assets/                     README banner
+│   └── screenshots/                Customer and admin screenshots
+├── e2e/
+│   └── tests/                      Playwright browser tests
+├── scripts/                        Database setup, Workbench queries and Windows launchers
 └── src/
-    ├── main/java/com/bookmatrix/
-    │   ├── BookMatrixApplication.java
-    │   ├── config/        typed settings, web wiring (interceptors)
-    │   ├── controller/    REST endpoints (public + admin/)
-    │   ├── service/       business rules and transactions
-    │   ├── dao/           SQL — one class per table group (plain JDBC)
-    │   ├── db/            connection/transaction helper, schema initializer, generic DAO base
-    │   ├── payment/       demo card and UPI payments
-    │   ├── model/         domain classes (BaseEntity → User, Event, Booking) and enums
-    │   ├── dto/           request/response records, search filters
-    │   ├── security/      auth/CSRF/page interceptors, BCrypt, admin bootstrap
-    │   ├── validation/    Validator, PasswordPolicy
-    │   ├── exception/     custom exception hierarchy + global handler
-    │   ├── fileio/        CSV parser/writer, import/export/backup
-    │   ├── analytics/     Stream API analytics for the dashboard
-    │   ├── util/          ApiResponse<T>, PageResult<T>, receipts, references, money
-    │   └── demo/          executable Java syllabus demonstrations
-    ├── main/resources/
-    │   ├── application.properties
-    │   ├── db/            schema, reference data and migrations
-    │   └── static/        HTML pages, css/app.css, js/core.js, js/pages/*, js/admin/*
-    └── test/java/com/bookmatrix/
-        ├── unit/          no database
-        ├── integration/   real MySQL + MockMvc
-        └── support/       IntegrationTestBase
+    ├── main/
+    │   ├── java/com/bookmatrix/
+    │   │   ├── BookMatrixApplication.java
+    │   │   ├── analytics/          Stream-based event and sales summaries
+    │   │   ├── config/             Application settings and Spring MVC wiring
+    │   │   ├── controller/         Customer API and admin/ endpoints
+    │   │   ├── dao/                JDBC queries for events, bookings and other records
+    │   │   ├── db/                 Connection, transaction and schema helpers
+    │   │   ├── demo/               Java Lab examples
+    │   │   ├── dto/                Request, response and filter types
+    │   │   ├── exception/          Application errors and HTTP error handling
+    │   │   ├── fileio/             CSV imports, exports and backups
+    │   │   ├── model/              Event, booking, user and payment models
+    │   │   ├── payment/            Demo card and UPI gateway
+    │   │   ├── security/           Session, CSRF, password and access checks
+    │   │   ├── service/            Booking, admission and other business rules
+    │   │   ├── util/               Shared helpers for tickets, receipts and paging
+    │   │   └── validation/         Input and password validation
+    │   └── resources/
+    │       ├── application.properties
+    │       ├── db/                 MySQL schema, reference data and migrations
+    │       └── static/
+    │           ├── admin/          Admin HTML pages
+    │           ├── css/            Shared styling and settings styles
+    │           ├── fonts/          Bundled fonts and licences
+    │           ├── images/         Icons and event artwork
+    │           └── js/             Shared scripts and customer/admin modules
+    └── test/
+        ├── java/com/bookmatrix/
+        │   ├── integration/        MySQL and MockMvc tests
+        │   ├── support/            Shared test setup
+        │   └── unit/               Unit tests
+        └── resources/              Test configuration
 ```
 
-</details>
+Customer HTML pages sit directly under `src/main/resources/static/`. The local `.env`, MySQL data and generated `target/` build output are kept outside Git.
 
 ## Documentation
 
