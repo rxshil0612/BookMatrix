@@ -195,8 +195,7 @@ BookMatrix/
 | Document | Contents |
 |---|---|
 | [Setup guide](docs/SETUP.md) | MySQL commands, Windows startup and browser tests |
-| [Java backend guide](docs/BookMatrix%20Java%20Backend%20Guide.docx) | Word document explaining backend features and changes |
-| [Administration guide](docs/BookMatrix%20Administration%20Guide.docx) | Word document explaining each admin page |
+| [Booking review and fixes](docs/FRONTEND_BACKEND_REVIEW.md) | Booking and admission changes with regression test coverage |
 | [Architecture](docs/ARCHITECTURE.md) | design decisions, request flow, security model |
 | [Database design](docs/DATABASE.md) | tables, ER diagram, constraints, indexes, transactions |
 | [API reference](docs/API.md) | every endpoint with inputs, responses and errors |
