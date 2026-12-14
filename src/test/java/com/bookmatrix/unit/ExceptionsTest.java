@@ -31,7 +31,7 @@ class ExceptionsTest {
         assertThat(e.getMessage()).contains("Only 2");
         assertThat(new InsufficientTicketsException(1, 0).getMessage()).contains("sold out");
         assertThat(new EventNotFoundException(7)).isInstanceOf(NotFoundException.class)
-                .extracting(BookMatrixException::status).isEqualTo(HttpStatus.NOT_FOUND);
+                .extracting(exception -> exception.status()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(new BookingNotFoundException("BM").code()).isEqualTo("BOOKING_NOT_FOUND");
     }
 
@@ -46,7 +46,7 @@ class ExceptionsTest {
     void sqlExceptionsAreTranslatedSafely() {
         assertThat(Database.translate(new SQLTransientConnectionException("pool timeout")))
                 .isInstanceOf(DatabaseUnavailableException.class)
-                .extracting(BookMatrixException::status).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                .extracting(exception -> exception.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(Database.translate(new SQLException("refused", "08S01"))).isInstanceOf(DatabaseUnavailableException.class);
         assertThat(Database.translate(new SQLIntegrityConstraintViolationException("dup", "23000", 1062)))
                 .isInstanceOf(ConflictException.class);

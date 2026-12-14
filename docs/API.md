@@ -34,7 +34,7 @@ Access: **Public** = anyone · **Member** = logged in · **Admin** = role ADMIN.
 | GET | `/api/me/notification-preferences` | Member | – | `{eventReminders, lowStockAlerts}` | 401 |
 | PUT | `/api/me/notification-preferences` | Member | Both Boolean fields from the GET response | Saved preferences | 400 for missing fields |
 | PUT | `/api/me/password` | Member | `{currentPassword, newPassword, confirmPassword}` | message | 400 (wrong current, weak, mismatch, same as old) |
-| DELETE | `/api/me` | Member | `{password, confirmation:"DELETE"}` | `{outcome: DELETED\|DEACTIVATED, bookingsCancelled}` | 400, 409 `LAST_ADMIN` |
+| DELETE | `/api/me` | Member | `{password, confirmation:"DELETE"}` | `{outcome: DELETED\|DEACTIVATED, bookingsCancelled}` | 400, 409 `LAST_ADMIN` or `ALREADY_CHECKED_IN` while an admitted booking is active |
 
 `UserView.hasAvatar` tells the UI whether to request the photo. The browser can prepare a JPEG or PNG of up to 10 MB before sending a smaller file. Both optional notification types default to on. The preferences affect future alerts.
 
@@ -63,13 +63,22 @@ Access: **Public** = anyone · **Member** = logged in · **Admin** = role ADMIN.
 
 | Method | Endpoint | Access | Body / params | Success | Errors |
 |---|---|---|---|---|---|
-| POST | `/api/bookings` | Member | `{eventId, quantity (1-10), requestKey?}` | `201 {booking, message, duplicate:false}`; a repeated `requestKey` returns `200` with the same booking and `duplicate:true` | 400 qty/fields, 404 `EVENT_NOT_FOUND`, 409 `INSUFFICIENT_TICKETS`, 409 `BOOKING_NOT_ALLOWED` (cancelled, started, finished) |
+| GET | `/api/bookings/review` | Member | `eventId` | `unitPrice, startsAt, serverTime, holdMinutes, cancellationDeadline, waitingQuantity` | 401, 404 |
+| POST | `/api/bookings` | Member | `eventId`, `quantity` or `seats`, `requestKey?` and the review fields below | `201` for a new booking or `200` with `duplicate:true` for an identical retry | 400 invalid fields, 404 event missing, 409 unavailable tickets, changed terms or changed retry |
 | GET | `/api/bookings` | Member | `q, status (ALL\|UPCOMING\|PAST\|CONFIRMED\|CANCELLED), page, size` | `PageResult<BookingView>` | 401 |
 | GET | `/api/bookings/{ref}` | Member | – | `BookingView` | 404 (also for other people's bookings) |
 | POST | `/api/bookings/{ref}/cancel` | Member | `{reason?}` | `BookingView` (CANCELLED) | 404, 409 already cancelled or within 2 h of start |
 | GET | `/api/bookings/{ref}/receipt` | Member (admins: any) | – | `text/plain` attachment | 404 |
 
-`BookingView` = `{id, reference, eventId, eventTitle, eventStartsAt, eventEndsAt, eventStatus, venueName, city, quantity, seatLabels, unitPrice, totalAmount, status, bookedAt, holdExpiresAt, paidAt, payable, cancelledAt, cancelledByName, cancellationReason, cancellable, cancellationBlockReason, cancellationDeadline, eventPast, userId*, userName*, userEmail*, payments}` (*filled in admin responses only). `cancellationDeadline` is calculated from the configured cutoff; the server still checks eligibility when a cancellation is submitted.
+`BookingView` = `{id, reference, eventId, eventTitle, eventStartsAt, eventEndsAt, eventStatus, venueName, city, quantity, seatLabels, unitPrice, totalAmount, status, bookedAt, holdExpiresAt, paidAt, payable, cancelledAt, cancelledByName, cancellationReason, cancellable, cancellationBlockReason, cancellationDeadline, eventPast, checkedIn, userId*, userName*, userEmail*, payments}` (*filled in admin responses only). `cancellationDeadline` is calculated from the configured cutoff; the server still checks eligibility when a cancellation is submitted.
+
+### Reviewing a booking
+
+The website sends `reviewedUnitPrice`, `reviewedStartsAt` and `reviewedWaitingQuantity` from the review response. These fields remain optional for older API clients. Java checks supplied values under the event lock and uses the database price for the actual booking. A mismatch returns HTTP 409 with `PRICE_CHANGED`, `START_CHANGED` or `WAITLIST_CHANGED` before inventory changes.
+
+Retry the same order with the same request key. A change to the event, quantity or normalised seat labels returns HTTP 409 with `BOOKING_REQUEST_CHANGED` and `error.fields.reference` pointing to the signed-in member's original booking. Start a separate order only after checking that reference.
+
+A direct booking removes a queued waiting list request. It preserves a separate offer already holding tickets. Payment and free acceptance stop at the earlier of the hold deadline and the event start.
 
 ### Availability for groups
 
@@ -127,7 +136,7 @@ Drafts use the same required event fields and stay private until publication. Pu
 | GET | `/api/admin/bookings` | `q` (reference, customer, email, event), `status`, `eventId`, `page`, `size` | `PageResult<BookingView>` | – |
 | GET | `/api/admin/bookings/overdue-holds` | `page`, `size` | `PageResult<OverdueHoldView>` with booking reference, event, ticket quantity, seats and payment deadline | – |
 | GET | `/api/admin/bookings/{ref}` | – | `BookingView` | 404 |
-| POST | `/api/admin/bookings/{ref}/cancel` | `{reason?}` | `BookingView`; same transaction rules as the customer path, allowed until the event ends | 404, 409 |
+| POST | `/api/admin/bookings/{ref}/cancel` | `{reason?}` | `BookingView`; allowed before the event ends if no pass has been used | 404, 409 including `ALREADY_CHECKED_IN` |
 
 ## Admin: data and Java Lab
 

@@ -86,13 +86,10 @@ public class StringsDemo implements ConceptDemo {
         Integer small1 = 127, small2 = 127, big1 = 1000, big2 = 1000;
         out.println("Integer 127 == 127: " + (small1 == small2) + " (cached), 1000 == 1000: " + (big1 == big2)
                 + " -> always compare wrappers with equals(): " + big1.equals(big2));
-        Integer missing = null;
-        try {
-            int boom = missing;     // unboxing null
-            out.println(boom);
-        } catch (NullPointerException e) {
-            out.println("Unboxing a null Integer throws NullPointerException - BookMatrix checks for null first.");
-        }
+        // A missing value needs a fallback before unboxing to int.
+        Integer requested = null;
+        int safeQuantity = java.util.Objects.requireNonNullElse(requested, 0);
+        out.println("Unboxing a null Integer throws NullPointerException. Using a default gives " + safeQuantity);
         out.println("Integer.MAX_VALUE=" + Integer.MAX_VALUE + ", Double.compare(0.1+0.2, 0.3)=" + Double.compare(0.1 + 0.2, 0.3)
                 + " (that is why money uses BigDecimal)");
     }

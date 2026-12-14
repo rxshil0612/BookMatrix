@@ -1,6 +1,7 @@
 package com.bookmatrix.dto;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 /**
  * All JSON request bodies, as small immutable records.
@@ -26,7 +27,13 @@ public final class Requests {
     public record AccountDelete(String password, String confirmation) { }
 
     /** quantity for general admission; seats (e.g. ["A1","A2"]) for reserved seating. */
-    public record CreateBooking(Long eventId, Integer quantity, java.util.List<String> seats, String requestKey) {
+    public record CreateBooking(Long eventId, Integer quantity, java.util.List<String> seats, String requestKey,
+                                BigDecimal reviewedUnitPrice, Integer reviewedWaitingQuantity,
+                                LocalDateTime reviewedStartsAt) {
+        public CreateBooking(Long eventId, Integer quantity, java.util.List<String> seats, String requestKey) {
+            this(eventId, quantity, seats, requestKey, null, null, null);
+        }
+
         public CreateBooking(Long eventId, Integer quantity, String requestKey) {
             this(eventId, quantity, null, requestKey);
         }

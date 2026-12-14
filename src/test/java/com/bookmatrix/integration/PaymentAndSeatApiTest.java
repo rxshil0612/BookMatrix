@@ -21,7 +21,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -97,7 +96,8 @@ class PaymentAndSeatApiTest extends IntegrationTestBase {
         assertThat(leaks).isZero();
         assertThat(countRows("SELECT COUNT(*) FROM audit_log WHERE details LIKE '%4242 4242%' OR details LIKE '%123%'")).isZero();
         doGet(member, "/api/bookings/" + ref + "/receipt")
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Visa •••• 4242")));
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                        .contains("Visa •••• 4242"));
     }
 
     @Test
@@ -119,7 +119,7 @@ class PaymentAndSeatApiTest extends IntegrationTestBase {
                 "UPDATE bookings SET hold_expires_at = NOW() - INTERVAL 1 MINUTE WHERE event_id = " + id));
 
         doPost(member, "/api/bookings/" + a + "/pay", GOOD_CARD).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.containsString("expired")));
+                .andExpect(jsonTextContains("/error/message", "expired"));
         doGet(member, "/api/bookings/" + a).andExpect(jsonPath("$.data.status").value("EXPIRED"));
         assertThat(bookingService.expireStaleHolds()).as("the background job releases the other one").isEqualTo(1);
         doGet(member, "/api/bookings/" + b).andExpect(jsonPath("$.data.status").value("EXPIRED"));
@@ -273,8 +273,8 @@ class PaymentAndSeatApiTest extends IntegrationTestBase {
         doPost(member, "/api/bookings/" + ref + "/pay", GOOD_CARD).andExpect(status().isOk());
         Client admin = newAdmin();
         doGet(admin, "/api/admin/payments").andExpect(jsonPath("$.data.totalItems").value(2));
-        doGet(admin, "/api/admin/payments?status=FAILED").andExpect(jsonPath("$.data.items[0].failureReason")
-                .value(org.hamcrest.Matchers.containsString("Insufficient")));
+        doGet(admin, "/api/admin/payments?status=FAILED")
+                .andExpect(jsonTextContains("/data/items/0/failureReason", "Insufficient"));
         doGet(admin, "/api/admin/bookings/" + ref).andExpect(jsonPath("$.data.payments.length()").value(2));
         doPost(admin, "/api/admin/bookings/" + ref + "/cancel", Map.of("reason", "Refund test")).andExpect(status().isOk());
         doGet(admin, "/api/admin/payments?kind=REFUND").andExpect(jsonPath("$.data.items[0].gatewayRef").value("RF-" + ref));
@@ -315,7 +315,7 @@ class PaymentAndSeatApiTest extends IntegrationTestBase {
         Client ravi = newMember();
         doPost(ravi, "/api/bookings", seatRequest(id, "A2", "A3")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("SEATS_TAKEN"))
-                .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.containsString("A2")));
+                .andExpect(jsonTextContains("/error/message", "A2"));
         assertThat(ticketsSold(id)).as("the failed attempt changed nothing").isEqualTo(2);
 
         doPost(ravi, "/api/bookings", seatRequest(id, "D1")).andExpect(status().isBadRequest());           // no row D

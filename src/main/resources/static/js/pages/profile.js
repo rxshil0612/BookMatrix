@@ -112,7 +112,7 @@ handleForm($('#password-form'), async (values, form) => {
 handleForm($('#close-form'), async (values, form) => {
   const ok = await confirmDialog({
     title: 'Close your account?',
-    body: 'You will be logged out. Upcoming bookings will be cancelled and refunded. This cannot be undone.',
+    body: 'You will be logged out. Upcoming bookings will be cancelled and refunded. If a ticket has been checked in, wait until that event ends to close your account. This cannot be undone.',
     confirmText: 'Close account', danger: true, requireText: 'DELETE',
   });
   if (!ok) return;

@@ -2,6 +2,7 @@ package com.bookmatrix.controller;
 
 import com.bookmatrix.dto.Requests;
 import com.bookmatrix.dto.Views.BookingConfirmation;
+import com.bookmatrix.dto.Views.BookingTerms;
 import com.bookmatrix.dto.Views.BookingView;
 import com.bookmatrix.dto.Views.PaymentResult;
 import com.bookmatrix.model.Payment;
@@ -31,6 +32,11 @@ public class BookingController {
 
     public BookingController(BookingService bookingService) {
         this.bookingService = bookingService;
+    }
+
+    @GetMapping("/review")
+    public ApiResponse<BookingTerms> review(SessionUser user, @RequestParam long eventId) {
+        return ApiResponse.ok(bookingService.review(user, eventId));
     }
 
     @PostMapping
@@ -79,7 +85,7 @@ public class BookingController {
     public ResponseEntity<String> receipt(SessionUser user, @PathVariable String reference) {
         String text = bookingService.receipt(user, reference);
         return ResponseEntity.ok()
-                .contentType(new MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8))
+                .contentType(MediaType.parseMediaType("text/plain;charset=UTF-8"))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"bookmatrix-" + reference.toUpperCase() + ".txt\"")
                 .body(text);
     }

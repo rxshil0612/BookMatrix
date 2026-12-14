@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -65,7 +66,7 @@ class PermissionsTest extends IntegrationTestBase {
     @Test
     void protectedPagesRedirect() throws Exception {
         mvc.perform(get("/admin/index.html")).andExpect(status().is3xxRedirection())
-                .andExpect(header().string("Location", org.hamcrest.Matchers.startsWith("/login.html?next=")));
+                .andExpect(result -> assertThat(result.getResponse().getRedirectedUrl()).startsWith("/login.html?next="));
         mvc.perform(get("/bookings.html")).andExpect(status().is3xxRedirection());
         Client member = newMember();
         mvc.perform(get("/admin/users.html").session(member.session())).andExpect(status().is3xxRedirection())

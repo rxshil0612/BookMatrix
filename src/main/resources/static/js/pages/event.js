@@ -167,7 +167,7 @@ function renderBookingArea(message) {
     input.value = quantity;
     sync();
   });
-  $('[data-review]').addEventListener('click', review);
+  $('[data-review]').addEventListener('click', () => review());
   sync();
 }
 
@@ -275,7 +275,7 @@ async function renderSeatPicker(message) {
   area.querySelectorAll('[data-seat]').forEach(btn => btn.addEventListener('click', () => toggleSeat(btn.dataset.seat)));
   // Start wide maps centred on the stage.
   viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
-  $('[data-review]').addEventListener('click', review);
+  $('[data-review]').addEventListener('click', () => review());
   sync();
 }
 
@@ -284,13 +284,49 @@ function sortSeats(list) {
 }
 
 // ------------------------------------------------------------------ review + create the booking
-function review() {
+async function review(message = '') {
+  const area = $('#booking-area');
+  area.innerHTML = html`<p role="status">Checking booking details...</p>`;
+  try {
+    const { data } = await api(`/api/bookings/review?eventId=${id}`);
+    const priceChanged = Number(event.ticketPrice) !== Number(data.unitPrice);
+    event.ticketPrice = data.unitPrice;
+    if (event.startsAt !== data.startsAt) {
+      await load();
+      const alert = document.createElement('p');
+      alert.className = 'alert alert-warn';
+      alert.setAttribute('role', 'alert');
+      alert.textContent = 'The event time changed. Check the new time and select your tickets again.';
+      ($('#book-panel') || root).prepend(alert);
+      return;
+    }
+    for (const label of document.querySelectorAll('.price-big, #mobile-book-bar strong')) {
+      label.textContent = formatPrice(data.unitPrice);
+    }
+    const notice = message || (
+      priceChanged ? 'The ticket price changed. Check the new total before confirming.' : '');
+    showReview(data, notice);
+  } catch (err) {
+    area.innerHTML = errorState(err);
+    $('[data-retry]', area)?.addEventListener('click', () => review(message));
+  }
+}
+
+function showReview(terms, message) {
   const e = event;
   const area = $('#booking-area');
   const seated = e.seatingType === 'RESERVED';
   const paid = Number(e.ticketPrice) > 0;
+  const remaining = new Date(terms.startsAt) - new Date(terms.serverTime);
+  const hold = remaining <= terms.holdMinutes * 60000
+    ? `Payment must be completed before the event starts at ${formatTime(terms.startsAt)}.`
+    : `You have up to ${plural(terms.holdMinutes, 'minute')} to pay, or until the event starts, whichever comes first.`;
+  const refund = new Date(terms.serverTime) >= new Date(terms.cancellationDeadline)
+    ? 'The cancellation window has closed. Once paid, this booking cannot be cancelled for a refund.'
+    : `For a full refund, cancel before ${formatDateTime(terms.cancellationDeadline)}.`;
   area.innerHTML = html`
     ${steps(2)}
+    ${message ? html`<div class="alert alert-warn" role="alert">${message}</div>` : ''}
     <p class="eyebrow">Review your booking</p>
     <p style="margin:0 0 4px"><strong>${e.title}</strong></p>
     <p class="small muted">${formatDateTime(e.startsAt)} · ${e.venueName}, ${e.city}</p>
@@ -300,28 +336,37 @@ function review() {
       <tr><td>Price per ticket</td><td>${formatPrice(e.ticketPrice)}</td></tr>
       <tr class="total"><td>${paid ? 'Total to pay' : 'Total'}</td><td>${formatMoney(Number(e.ticketPrice) * quantity)}</td></tr>
     </table>
-    <p class="small muted">${paid
-      ? `Your ${seated ? 'seats' : 'tickets'} will be held for 10 minutes while you pay. You can cancel up to 2 hours before the event for a full refund.`
-      : 'This event is free — your tickets are confirmed straight away.'}</p>
+    <p class="small muted" data-booking-terms>${paid ? `${hold} ${refund}` : 'This event is free. Your tickets are confirmed straight away.'}</p>
+    ${terms.waitingQuantity ? html`<div class="alert alert-warn" data-queue-warning>
+      ${paid ? 'Holding these tickets' : 'Confirming this booking'} removes your waiting list request for
+      ${plural(terms.waitingQuantity, 'ticket')}. ${paid ? 'Releasing the hold will not restore your place.' : ''}
+    </div>` : ''}
     <div class="row">
       <button class="btn btn-secondary btn-lg" type="button" data-back>Back</button>
       <button class="btn btn-accent btn-lg" type="button" data-confirm style="flex:1">${paid ? `Proceed to pay ${formatMoney(Number(e.ticketPrice) * quantity)}` : 'Confirm booking'}</button>
     </div>`;
   $('[data-back]').addEventListener('click', () => renderBookingArea());
-  $('[data-confirm]').addEventListener('click', ev => confirmBooking(ev.currentTarget));
+  $('[data-confirm]').addEventListener('click', ev => confirmBooking(ev.currentTarget, terms));
   $('[data-confirm]').focus();
 }
 
-async function confirmBooking(button) {
+async function confirmBooking(button, terms) {
   await withBusy(button, async () => {
     $('[data-back]').disabled = true;
     try {
       const body = event.seatingType === 'RESERVED'
         ? { eventId: event.id, seats: sortSeats(selectedSeats), requestKey }
         : { eventId: event.id, quantity, requestKey };
+      body.reviewedUnitPrice = terms.unitPrice;
+      body.reviewedWaitingQuantity = terms.waitingQuantity;
+      body.reviewedStartsAt = terms.startsAt;
       const res = await api('/api/bookings', { method: 'POST', body });
       const b = res.data.booking;
       requestKey = newRequestKey();
+      if (b.status !== 'CONFIRMED' && !b.payable) {
+        location.href = `/booking.html?ref=${b.reference}`;
+        return;
+      }
       if (b.status === 'PENDING_PAYMENT') {
         location.href = `/checkout.html?ref=${b.reference}`;      // held — go and pay
         return;
@@ -345,8 +390,31 @@ async function confirmBooking(button) {
       $('[data-calendar-booked]').addEventListener('click', () => downloadCalendarFile({ ...event, reference: b.reference }));
       $('#mobile-book-bar')?.remove();
       toast('Booking confirmed: ' + b.reference);
-      refreshAvailability();
+      // Replace the old panel so that a late response cannot restore a removed queue entry.
+      const panel = document.createElement('div');
+      panel.id = 'waitlist-panel';
+      $('#waitlist-panel').replaceWith(panel);
+      await refreshAvailability();
+      await renderWaiting(event, user, panel);
     } catch (err) {
+      if (err.code === 'BOOKING_REQUEST_CHANGED') {
+        $('#booking-area').innerHTML = html`
+          <div role="alert" class="alert alert-warn">${err.message}</div>
+          <a class="btn btn-block" href="/booking.html?ref=${err.fields.reference}">View original booking</a>
+          <button class="btn btn-secondary btn-block" type="button" data-start-over>Start a separate booking</button>`;
+        $('[data-start-over]').addEventListener('click', () => {
+          requestKey = newRequestKey();
+          selectedSeats = [];
+          quantity = 1;
+          load();
+        });
+        return;
+      }
+      if (['PRICE_CHANGED', 'WAITLIST_CHANGED', 'START_CHANGED'].includes(err.code)) {
+        await review(err.message);
+        if ($('#waitlist-panel')) await renderWaiting(event, user, $('#waitlist-panel'));
+        return;
+      }
       if (err instanceof ApiError && ['INSUFFICIENT_TICKETS', 'BOOKING_NOT_ALLOWED', 'SEATS_TAKEN', 'VALIDATION_FAILED'].includes(err.code)) {
         requestKey = newRequestKey();
         await refreshAvailability();

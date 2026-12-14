@@ -77,7 +77,7 @@ public class CollectionsDemo implements ConceptDemo {
         Map<String, Integer> ticketsByEvent = new HashMap<>();
         ticketsByEvent.put("Indie Night", 150);
         ticketsByEvent.put("Jazz Brunch", 80);
-        ticketsByEvent.merge("Indie Night", 2, Integer::sum);   // someone booked 2 more
+        ticketsByEvent.merge("Indie Night", 2, (current, extra) -> current + extra);   // someone booked 2 more
         out.println("Indie Night sold = " + ticketsByEvent.get("Indie Night") + ", missing key -> "
                 + ticketsByEvent.getOrDefault("Unknown", 0));
 
@@ -107,7 +107,7 @@ public class CollectionsDemo implements ConceptDemo {
 
         section(out, "PriorityQueue - always hands out the highest priority first");
         PriorityQueue<TicketRequest> pq = new PriorityQueue<>(
-                Comparator.comparingInt(TicketRequest::priority).reversed().thenComparing(Comparator.naturalOrder()));
+                Comparator.comparingInt((TicketRequest request) -> request.priority()).reversed().thenComparing(Comparator.naturalOrder()));
         pq.add(new TicketRequest("Regular Ravi", 2, 1, 100));
         pq.add(new TicketRequest("VIP Meera", 4, 5, 300));
         pq.add(new TicketRequest("Regular Sara", 1, 1, 50));
@@ -143,11 +143,11 @@ public class CollectionsDemo implements ConceptDemo {
         List<TicketRequest> byTime = new ArrayList<>(List.of(
                 new TicketRequest("C", 2, 1, 30), new TicketRequest("A", 1, 2, 10), new TicketRequest("B", 3, 1, 20)));
         Collections.sort(byTime);    // uses compareTo
-        out.println("natural (time): " + byTime.stream().map(TicketRequest::customer).toList());
-        byTime.sort(Comparator.comparingInt(TicketRequest::quantity).reversed());
-        out.println("comparator (quantity desc): " + byTime.stream().map(TicketRequest::customer).toList());
-        listings.sort(Comparator.comparing(ShowListing::price));
-        out.println("listings by price: " + listings.stream().map(ShowListing::title).toList());
+        out.println("natural (time): " + byTime.stream().map(request -> request.customer()).toList());
+        byTime.sort(Comparator.comparingInt((TicketRequest request) -> request.quantity()).reversed());
+        out.println("comparator (quantity desc): " + byTime.stream().map(request -> request.customer()).toList());
+        listings.sort(Comparator.comparing(listing -> listing.price()));
+        out.println("listings by price: " + listings.stream().map(listing -> listing.title()).toList());
 
         section(out, "Collections utility methods");
         List<Integer> prices = new ArrayList<>(List.of(799, 1200, 499, 1500));

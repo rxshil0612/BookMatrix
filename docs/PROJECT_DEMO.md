@@ -4,9 +4,11 @@
 
 Use this as a rehearsal plan. Each member should be able to change a rule, predict the effect, and explain a test in their own words.
 
+The current walkthrough below replaces the older slide script PDF for booking rules, database table counts and test totals.
+
 ## Before presenting
 
-1. Follow [the setup guide](../README.md) and check that [health](http://localhost:8080/api/health) reports both the app and database as UP.
+1. Follow the [setup guide](SETUP.md) and check that [health](http://localhost:8080/api/health) reports both the app and database as UP.
 2. Use separate browser profiles for an administrator and a member. Only use test accounts. Keep credentials off the projector.
 3. In **Admin → Import & export**, download the sample CSV. On an empty installation, upload it and expect 14 imports. Upload the same file again to demonstrate duplicate handling. Skip this step on a populated shared database.
 4. In **Admin → Events**, create a future Music event called **Campus Quartet** with reserved seating, one row of four seats, ₹250 per ticket, starting at least three days from now. Use a unique venue and a description. Sign in as a member in the other profile.
@@ -17,10 +19,10 @@ Use this as a rehearsal plan. Each member should be able to change a rule, predi
 | Time | Action | What to point out |
 |---|---|---|
 | 0:00–0:45 | Search for Campus Quartet with 4 tickets on the home page. | The group filter checks remaining capacity before pagination. It cannot guarantee adjacent seats. |
-| 0:45–1:30 | Choose A1 and A2, continue, then proceed to pay. Pause on checkout. | A ten-minute hold blocks those seats. Refresh admin inventory and search for 4 again in a separate tab. The event no longer matches. |
+| 0:45–1:30 | Choose A1 and A2, continue, then proceed to pay. Pause on checkout. | The checkout countdown shows the payment deadline. This event is several days away, so the hold lasts up to ten minutes with the default settings. Refresh admin inventory and search for 4 again in a separate tab. The event no longer matches. |
 | 1:30–2:15 | Choose UPI. Try `fail@upi` first, then `demo@bank`. Approve each in the simulation. | A decline leaves the hold available for retry. Success shows a booking reference and receipt. No money or phone request is involved. |
-| 2:15–3:00 | Refresh dashboard and inventory. Open the receipt. | Confirmed sales rise by 2 and revenue by ₹500. The hold count drops by 2. Inventory stays allocated. |
-| 3:00–3:45 | Use **View booking → Cancel booking**, confirm, then repeat the four-ticket search. | The event returns. Revenue is back to baseline. The simulated refund total rises by ₹500. |
+| 2:15–3:00 | Refresh dashboard and inventory. Open the receipt and download the ticket PDF. | Confirmed sales rise by 2 and revenue by ₹500. The hold count drops by 2. Inventory stays allocated. |
+| 3:00–3:45 | Use **View booking → Cancel booking**, confirm, then repeat the four-ticket search. Save QR check-in for a separate event so this refund example remains available. | The event returns. Revenue is back to baseline. The simulated refund total rises by ₹500. |
 | 3:45–5:00 | Show the seat reservation query and the test with two simultaneous A1 requests. | One request gets HTTP 201 and the other gets 409. Explain why the database must arbitrate even if the seat looked available in both browsers. |
 
 ### Expected values for Campus Quartet
@@ -31,6 +33,10 @@ Use this as a rehearsal plan. Each member should be able to change a rule, predi
 | At checkout or after decline | 0 | 2 | 2 | ₹0 |
 | Paid | 2 | 0 | 2 | ₹500 |
 | Cancelled | 0 | 0 | 4 | ₹0 |
+
+## Optional QR check-in follow-up
+
+Use a second event that starts within two hours. Create and confirm a test booking, then open its QR code from the member booking page. In the admin profile, open the event's **Ticket check-in** screen and verify the code before checking it in. Refresh the booking in Admin. **Cancel booking** is unavailable once any ticket in the booking has been checked in. Attempting to check in the same ticket again reports that it has already been used.
 
 ## Where to look in the code
 

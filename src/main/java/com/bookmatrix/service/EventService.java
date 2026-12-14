@@ -31,7 +31,6 @@ import com.bookmatrix.model.EventDisplayStatus;
 import com.bookmatrix.model.EventStatus;
 import com.bookmatrix.model.Venue;
 import com.bookmatrix.security.SessionUser;
-import com.bookmatrix.util.Money;
 import com.bookmatrix.util.PageRequest;
 import com.bookmatrix.util.PageResult;
 import com.bookmatrix.util.TextUtils;
@@ -40,7 +39,6 @@ import com.bookmatrix.validation.Validator;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -212,6 +210,9 @@ public class EventService {
             if (current.isDraft()) {
                 eventDao.saveDraftAddress(conn, id, changed.getVenueAddress());
             } else {
+                if (changed.getStartsAt().isBefore(current.getStartsAt())) {
+                    bookingDao.capHoldsAtStart(conn, id, changed.getStartsAt());
+                }
                 activity.eventChanged(conn, changed, false, now);
                 bookings.offerWaiting(conn, id, now);
             }

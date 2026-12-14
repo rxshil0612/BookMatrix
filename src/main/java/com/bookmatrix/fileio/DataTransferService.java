@@ -274,7 +274,7 @@ public class DataTransferService {
     /** Converts one CSV row into an Event, re-using the same validation as the admin form. */
     private Event toEvent(CsvParser.CsvRecord row, Map<String, Integer> columns, Map<String, Category> categories,
                           LocalDateTime now) {
-        int expected = columns.values().stream().mapToInt(Integer::intValue).max().orElse(0) + 1;
+        int expected = columns.values().stream().mapToInt(index -> index).max().orElse(0) + 1;
         if (row.fields().size() != expected) {
             throw ValidationException.forField("row", "Expected " + expected + " columns but found " + row.fields().size() + ".");
         }
@@ -282,7 +282,7 @@ public class DataTransferService {
         Category category = categoryName == null ? null : categories.get(categoryName.toLowerCase(Locale.ROOT));
         if (category == null) {
             throw ValidationException.forField("category", "Unknown category '" + TextUtils.truncate(categoryName, 30)
-                    + "'. Use one of: " + String.join(", ", categories.values().stream().map(Category::name).sorted().toList()));
+                    + "'. Use one of: " + String.join(", ", categories.values().stream().map(item -> item.name()).sorted().toList()));
         }
         BigDecimal price;
         Integer capacity;

@@ -3,7 +3,8 @@ package com.bookmatrix.service;
 import com.bookmatrix.dao.SeatDao.SeatLabel;
 import com.bookmatrix.dao.SeatDao.SeatRow;
 import com.bookmatrix.exception.InsufficientTicketsException;
-import java.util.*;
+import java.util.Comparator;
+import java.util.List;
 
 /** Row-major seat map. Prefer a continuous block, then a compact group near the centre. */
 public final class SeatPlanner {
@@ -11,11 +12,16 @@ public final class SeatPlanner {
     public record Suggestion(List<String> seats, boolean together) {}
 
     public static Suggestion suggest(List<SeatRow> map, int width, int quantity) {
+        if (width <= 0 || quantity <= 0) {
+            throw new IllegalArgumentException("Row width and ticket quantity must be positive.");
+        }
         List<SeatLabel> free = map.stream().filter(s -> !s.taken()).map(s -> SeatLabel.parse(s.label())).toList();
         if (free.size() < quantity) throw new InsufficientTicketsException(quantity, free.size());
         int aisle = width >= 10 ? (width + 1) / 2 : width;
         int rows = map.size() / width;
-        List<SeatLabel> best = null;
+        // There are enough seats for a valid fallback, even when no block is contiguous.
+        List<SeatLabel> best = free.subList(0, quantity);
+        boolean together = false;
         int score = Integer.MAX_VALUE;
         for (int i = 0; i + quantity <= free.size(); i++) {
             SeatLabel first = free.get(i), last = free.get(i + quantity - 1);
@@ -26,9 +32,9 @@ public final class SeatPlanner {
             if (cost < score) {
                 score = cost;
                 best = free.subList(i, i + quantity);
+                together = true;
             }
         }
-        boolean together = best != null;
         if (!together) {
             // Evaluate each anchor's nearest neighbours, penalising row changes and aisle crossings.
             for (SeatLabel anchor : free) {
@@ -41,8 +47,8 @@ public final class SeatPlanner {
                 }
             }
         }
-        return new Suggestion(best.stream().sorted(Comparator.comparing(SeatLabel::row).thenComparingInt(SeatLabel::number))
-                .map(SeatLabel::toString).toList(), together);
+        return new Suggestion(best.stream().sorted(SeatLabel.ROW_ORDER)
+                .map(seat -> seat.toString()).toList(), together);
     }
 
     private static int row(SeatLabel s) { return s.row().charAt(0) - 'A'; }

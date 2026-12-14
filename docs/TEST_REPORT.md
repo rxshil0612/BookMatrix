@@ -1,5 +1,32 @@
 # BookMatrix — Test report
 
+## Final project verification on 14 December 2026
+
+The clean-copy build passed **172 of 172 Java tests** and **41 of 41 Chrome tests**. Tests started with a disposable MySQL installation and loaded 14 sample events. The build on localhost had identical Java classes, resources and dependency libraries. The homepage returned HTTP 200, and the application and database both reported UP.
+
+| Area | Evidence |
+|---|---|
+| Customer workflows | Account creation and access, event discovery, manual seats and group limits, demo payment and refunds, profile settings, wishlist, reviews, waitlist notices and ticket PDF |
+| Administration | Dashboard totals, event creation and drafts, bookings, users, payments, inventory, CSV import and export, backups, Java Lab and QR check-in |
+| Reliability | Concurrent seat reservations, expired holds, bad input, access controls, retry handling, checkout changes, and database recovery behaviour |
+| Demo | The Campus Quartet sequence verified the expected hold, payment, refund and seat counts. The live site uses the cherry-red theme. |
+
+The local setup and [demo walkthrough](PROJECT_DEMO.md) have been checked. The private GitHub repository still points to the earlier revision as of this verification. Publishing the current version and verifying the teammate's access are separate submission checks.
+
+## Booking review fixes verified on 14 December 2026
+
+The full Maven build passed **172 Java tests** with no failures, errors or skips. All **41 Chrome tests** passed against a separate app instance with 14 sample events in a disposable MySQL database.
+
+The additional tests cover check-in versus cancellation, mismatched booking retries, rescheduled events, price changes, deadlines, and waitlist updates. See the [booking review](FRONTEND_BACKEND_REVIEW.md) for the individual cases. The updated app and the local MySQL database passed the localhost health check.
+
+## Java reliability checks on 13 December 2026
+
+Maven packaged the application after **162 of 162 Java tests passed** with no failures, errors or skips. All **37 Chrome tests passed** against a separate local instance with 14 imported sample events. The tests used disposable MySQL databases.
+
+Three new SeatPlanner tests cover invalid row widths and ticket counts, insufficient available seats, and numeric ordering when a group is split between A2 and A10. Customers still select their own seats. The waitlist uses the planner when it offers newly available seats to a group.
+
+The VS Code Problems panel went from 149 Java warnings to zero errors and zero warnings. Java null analysis remained enabled. The Java Lab examples now demonstrate safe handling of a missing quantity and a list that contains both text and numbers.
+
 ## Event drafts update for 13 December 2026
 
 The full Java suite passed **159 / 159 tests** against a separate MySQL test schema. The full Chrome suite passed **37 / 37 tests** against the isolated BookMatrix instance with 14 imported sample events.

@@ -6,6 +6,7 @@ import com.bookmatrix.security.CsrfInterceptor;
 import com.bookmatrix.security.CurrentUserArgumentResolver;
 import com.bookmatrix.security.PageAccessInterceptor;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.lang.NonNull;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
@@ -23,14 +24,16 @@ import java.util.List;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    private final CsrfInterceptor csrfInterceptor;
-    private final DatabaseReadyInterceptor databaseReadyInterceptor;
-    private final AuthInterceptor authInterceptor;
-    private final PageAccessInterceptor pageAccessInterceptor;
+    @NonNull private final CsrfInterceptor csrfInterceptor;
+    @NonNull private final DatabaseReadyInterceptor databaseReadyInterceptor;
+    @NonNull private final AuthInterceptor authInterceptor;
+    @NonNull private final PageAccessInterceptor pageAccessInterceptor;
     private final CurrentUserArgumentResolver currentUserArgumentResolver;
 
-    public WebConfig(CsrfInterceptor csrfInterceptor, DatabaseReadyInterceptor databaseReadyInterceptor,
-                     AuthInterceptor authInterceptor, PageAccessInterceptor pageAccessInterceptor,
+    public WebConfig(@NonNull CsrfInterceptor csrfInterceptor,
+                     @NonNull DatabaseReadyInterceptor databaseReadyInterceptor,
+                     @NonNull AuthInterceptor authInterceptor,
+                     @NonNull PageAccessInterceptor pageAccessInterceptor,
                      CurrentUserArgumentResolver currentUserArgumentResolver) {
         this.csrfInterceptor = csrfInterceptor;
         this.databaseReadyInterceptor = databaseReadyInterceptor;
@@ -40,7 +43,7 @@ public class WebConfig implements WebMvcConfigurer {
     }
 
     @Override
-    public void addInterceptors(InterceptorRegistry registry) {
+    public void addInterceptors(@NonNull InterceptorRegistry registry) {
         registry.addInterceptor(csrfInterceptor).addPathPatterns("/api/**");
         registry.addInterceptor(databaseReadyInterceptor).addPathPatterns("/api/**");
         registry.addInterceptor(authInterceptor).addPathPatterns("/api/**");
@@ -50,12 +53,12 @@ public class WebConfig implements WebMvcConfigurer {
     }
 
     @Override
-    public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
+    public void addArgumentResolvers(@NonNull List<HandlerMethodArgumentResolver> resolvers) {
         resolvers.add(currentUserArgumentResolver);
     }
 
     @Override
-    public void addViewControllers(ViewControllerRegistry registry) {
+    public void addViewControllers(@NonNull ViewControllerRegistry registry) {
         registry.addRedirectViewController("/admin", "/admin/index.html");
         registry.addRedirectViewController("/admin/", "/admin/index.html");
     }

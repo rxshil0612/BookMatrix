@@ -8,8 +8,6 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -40,9 +38,10 @@ class BookingApiTest extends IntegrationTestBase {
         doGet(member, "/api/bookings").andExpect(jsonPath("$.data.items[0].reference").value(ref));
         doGet(member, "/api/bookings/" + ref).andExpect(status().isOk()).andExpect(jsonPath("$.data.cancellable").value(true));
         doGet(member, "/api/bookings/" + ref.toLowerCase()).andExpect(status().isOk());
-        doGet(member, "/api/bookings/" + ref + "/receipt").andExpect(status().isOk())
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString(".txt")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString(ref)));
+        var receipt = doGet(member, "/api/bookings/" + ref + "/receipt")
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(receipt.getHeader("Content-Disposition")).contains(".txt");
+        assertThat(receipt.getContentAsString()).contains(ref);
     }
 
     @Test

@@ -104,21 +104,20 @@ public class GenericsDemo implements ConceptDemo {
         // titles.add(42);   <- does not compile: the compiler protects us
         String first = titles.get(0);                             // no cast needed
         out.println("List<String> needs no casts: " + first);
-        @SuppressWarnings({"rawtypes", "unchecked"})
-        List raw = new ArrayList();                               // raw type: no checking at all
-        raw.add(42);
-        try {
-            @SuppressWarnings("unchecked")
-            String broken = ((List<String>) raw).get(0);
-            out.println(broken);
-        } catch (ClassCastException e) {
-            out.println("Raw type let an Integer in -> ClassCastException at run time. Generics prevent this.");
+        // A legacy list can contain mixed values. Check each value before using it as text.
+        List<?> mixed = List.of("Indie Night", 42);
+        for (Object value : mixed) {
+            if (value instanceof String title) {
+                out.println("Title: " + title);
+            } else {
+                out.println("Skipping " + value + " to avoid a ClassCastException.");
+            }
         }
 
         section(out, "Generics in the real application");
         PageResult<String> page = PageResult.of(List.of("Indie Night", "Jazz Brunch"), new PageRequest(1, 12), 2);
-        PageResult<Integer> lengths = page.map(String::length);
-        out.println("PageResult<String> " + page.items() + " -> map(String::length) -> PageResult<Integer> " + lengths.items());
+        PageResult<Integer> lengths = page.map(title -> title.length());
+        out.println("PageResult<String> " + page.items() + " -> map(title -> title.length()) -> PageResult<Integer> " + lengths.items());
         out.println("Also: ApiResponse<T>, Dao<T, ID>, RowMapper<T>, SqlFunction<T, R> in the production code.");
     }
 }

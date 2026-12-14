@@ -49,10 +49,11 @@ public class StreamsDemo implements ConceptDemo {
         printer.accept("is 'Stand-up Saturday' cheap? " + cheap.test(events.get(2)));
 
         section(out, "Method references");
-        Function<Event, String> titleOf = Event::getTitle;          // instance method of any Event
+        Event firstEvent = events.getFirst();
+        Supplier<String> firstTitle = firstEvent::getTitle;  // method bound to one Event
         Function<String, Integer> parse = Integer::parseInt;        // static method
         Supplier<List<String>> newList = ArrayList::new;            // constructor
-        out.println("Event::getTitle -> " + titleOf.apply(events.get(0)) + ", Integer::parseInt(\"42\") -> "
+        out.println("firstEvent::getTitle -> " + firstTitle.get() + ", Integer::parseInt(\"42\") -> "
                 + parse.apply("42") + ", ArrayList::new -> " + newList.get());
 
         section(out, "Stream sources");
@@ -66,27 +67,27 @@ public class StreamsDemo implements ConceptDemo {
         Stream<String> pipeline = events.stream()
                 .peek(e -> out.println("  looking at " + e.getTitle()))
                 .filter(e -> e.getCity().equals("Pune"))
-                .map(Event::getTitle);
+                .map(event -> event.getTitle());
         out.println("pipeline built - notice no 'looking at' lines yet");
         out.println("terminal toList() -> " + pipeline.toList());
 
         section(out, "filter / map / sorted / distinct / limit / skip");
-        out.println("filter(Music)          : " + events.stream().filter(EventAnalytics.inCategory("Music")).map(Event::getTitle).toList());
+        out.println("filter(Music)          : " + events.stream().filter(EventAnalytics.inCategory("Music")).map(event -> event.getTitle()).toList());
         out.println("map(title length)      : " + events.stream().map(e -> e.getTitle().length()).toList());
         out.println("sorted(by price)       : " + events.stream().sorted((a, b) -> a.getTicketPrice().compareTo(b.getTicketPrice()))
                 .map(e -> e.getTitle() + " " + e.getTicketPrice()).toList());
         out.println("distinct cities        : " + EventAnalytics.distinctCities(events));
-        out.println("limit(2) soonest       : " + events.stream().sorted().limit(2).map(Event::getTitle).toList());
+        out.println("limit(2) soonest       : " + events.stream().sorted().limit(2).map(event -> event.getTitle()).toList());
         out.println("skip(2) (page 2 of 2)  : " + EventAnalytics.page(events.stream().sorted().toList(), 2, 2)
-                .stream().map(Event::getTitle).toList());
+                .stream().map(event -> event.getTitle()).toList());
 
         section(out, "Terminal operations");
         out.println("count()                : " + events.stream().filter(cheap).count());
         out.println("anyMatch(sold out)     : " + events.stream().anyMatch(e -> e.getAvailableTickets() == 0));
-        out.println("reduce(sum of sold)    : " + events.stream().map(Event::getTicketsSold).reduce(0, Integer::sum));
+        out.println("reduce(sum of sold)    : " + events.stream().mapToInt(event -> event.getTicketsSold()).reduce(0, Integer::sum));
         out.println("average price          : " + String.format("%.2f", EventAnalytics.averageTicketPrice(events).orElse(0)));
         out.println("groupingBy(category)   : " + EventAnalytics.ticketsByCategory(events));
-        out.println("high priced (>=1000)   : " + EventAnalytics.highPriced(events, new BigDecimal("1000")).stream().map(Event::getTitle).toList());
+        out.println("high priced (>=1000)   : " + EventAnalytics.highPriced(events, new BigDecimal("1000")).stream().map(event -> event.getTitle()).toList());
         out.println();
         out.println("The same EventAnalytics methods power the admin dashboard with real data from MySQL.");
     }

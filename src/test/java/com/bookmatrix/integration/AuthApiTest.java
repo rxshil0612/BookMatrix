@@ -63,7 +63,7 @@ class AuthApiTest extends IntegrationTestBase {
     void malformedJsonGivesCleanError() throws Exception {
         var c = anonymous();
         mvc.perform(post("/api/auth/register").session(c.session()).header("X-CSRF-Token", c.csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content("{not json"))
+                        .contentType(MediaType.APPLICATION_JSON_VALUE).content("{not json"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("MALFORMED_REQUEST"));
     }
 
@@ -75,7 +75,7 @@ class AuthApiTest extends IntegrationTestBase {
         String before = anon.session().getId();
         var result = doPost(anon, "/api/auth/login", Map.of("email", email, "password", PASSWORD))
                 .andExpect(status().isOk()).andReturn();
-        MockHttpSession after = (MockHttpSession) result.getRequest().getSession(false);
+        MockHttpSession after = authenticatedSession(result);
         assertThat(after.getId()).as("session fixation protection").isNotEqualTo(before);
         assertThat(anon.session().isInvalid()).isTrue();
 
@@ -119,10 +119,10 @@ class AuthApiTest extends IntegrationTestBase {
     @Test
     void stateChangingRequestsNeedTheCsrfToken() throws Exception {
         Client member = newMember();
-        mvc.perform(post("/api/bookings").session(member.session()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(post("/api/bookings").session(member.session()).contentType(MediaType.APPLICATION_JSON_VALUE).content("{}"))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("CSRF_INVALID"));
         mvc.perform(post("/api/bookings").session(member.session()).header("X-CSRF-Token", "forged")
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                        .contentType(MediaType.APPLICATION_JSON_VALUE).content("{}"))
                 .andExpect(status().isForbidden());
     }
 

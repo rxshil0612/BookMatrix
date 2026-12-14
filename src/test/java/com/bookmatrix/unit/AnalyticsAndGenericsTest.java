@@ -39,7 +39,7 @@ class AnalyticsAndGenericsTest {
 
     @Test
     void upcomingFiltersPastEventsAndSortsByDate() {
-        assertThat(EventAnalytics.upcoming(events(), now)).extracting(Event::getTitle).containsExactly("A", "B", "D");
+        assertThat(EventAnalytics.upcoming(events(), now)).extracting(event -> event.getTitle()).containsExactly("A", "B", "D");
     }
 
     @Test
@@ -47,7 +47,7 @@ class AnalyticsAndGenericsTest {
         Map<String, Integer> byCat = EventAnalytics.ticketsByCategory(events());
         assertThat(byCat).containsExactly(Map.entry("Comedy", 50), Map.entry("Music", 41), Map.entry("Theatre", 20));
         assertThat(EventAnalytics.distinctCities(events())).containsExactly("Delhi", "Mumbai", "Pune", "pune");
-        assertThat(EventAnalytics.highPriced(events(), new BigDecimal("1000"))).extracting(Event::getTitle).containsExactly("C", "D");
+        assertThat(EventAnalytics.highPriced(events(), new BigDecimal("1000"))).extracting(event -> event.getTitle()).containsExactly("C", "D");
         assertThat(EventAnalytics.averageTicketPrice(events()).orElseThrow()).isEqualTo(950.0);
         assertThat(EventAnalytics.averageTicketPrice(List.of())).isEmpty();
         assertThat(EventAnalytics.page(List.of(1, 2, 3, 4, 5), 2, 2)).containsExactly(3, 4);
@@ -61,7 +61,7 @@ class AnalyticsAndGenericsTest {
                 new InventoryRow(2, "Y", "Music", "Pune", now, "SCHEDULED", false, 100, 90, 89, 0, null, new BigDecimal("900")),
                 new InventoryRow(3, "Z", "Music", "Pune", now, "SCHEDULED", false, 100, 0, 0, 0, 0L, BigDecimal.ZERO),
                 new InventoryRow(4, "W", "Music", "Pune", now, "SCHEDULED", false, 20, 4, 4, 0, 3L, BigDecimal.ZERO));
-        assertThat(EventAnalytics.topSelling(rows, 5)).extracting(InventoryRow::title).containsExactly("Y", "X", "W");
+        assertThat(EventAnalytics.topSelling(rows, 5)).extracting(row -> row.title()).containsExactly("Y", "X", "W");
         assertThat(EventAnalytics.confirmedByCategory(rows)).containsEntry("Music", 153L);
         var held = new InventoryRow(5, "Held", "Music", "Pune", now, "SCHEDULED", false,
                 100, 100, 0, 100, null, BigDecimal.ZERO);

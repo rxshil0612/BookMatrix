@@ -12,6 +12,7 @@ import com.bookmatrix.model.Venue;
 import com.bookmatrix.security.PasswordHasher;
 import com.bookmatrix.security.SessionKeys;
 import com.bookmatrix.security.SessionUser;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,11 +20,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.lang.NonNull;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import javax.sql.DataSource;
@@ -33,6 +36,7 @@ import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,7 +69,18 @@ public abstract class IntegrationTestBase {
     @Autowired protected PasswordHasher hasher;
 
     /** A browser-like client: its own session cookie and CSRF token. */
-    public record Client(MockHttpSession session, String csrf) { }
+    public record Client(@NonNull MockHttpSession session, String csrf) { }
+
+    protected static @NonNull MockHttpSession authenticatedSession(MvcResult result) {
+        if (result.getRequest().getSession(false) instanceof MockHttpSession session) {
+            return session;
+        }
+        throw new AssertionError("Successful login did not create a session");
+    }
+
+    private @NonNull String requestJson(Object value) throws JsonProcessingException {
+        return Objects.requireNonNull(json.writeValueAsString(value), "Missing JSON request body");
+    }
 
     @BeforeEach
     void cleanDatabase() throws Exception {
@@ -117,9 +132,9 @@ public abstract class IntegrationTestBase {
     protected Client login(String email, String password) throws Exception {
         Client anon = anonymous();
         MvcResult r = mvc.perform(withCsrf(post("/api/auth/login"), anon)
-                .content(json.writeValueAsString(Map.of("email", email, "password", password)))).andReturn();
+                .content(requestJson(Map.of("email", email, "password", password)))).andReturn();
         assertThat(r.getResponse().getStatus()).as("login of " + email + ": " + r.getResponse().getContentAsString()).isEqualTo(200);
-        MockHttpSession newSession = (MockHttpSession) r.getRequest().getSession(false);
+        MockHttpSession newSession = authenticatedSession(r);
         String token = json.readTree(r.getResponse().getContentAsString()).at("/data/csrfToken").asText();
         assertThat(newSession.getAttribute(SessionKeys.USER_ID)).isNotNull();
         return new Client(newSession, token);
@@ -138,33 +153,46 @@ public abstract class IntegrationTestBase {
     }
 
     protected long userId(Client c) {
-        return (Long) c.session().getAttribute(SessionKeys.USER_ID);
+        if (c.session().getAttribute(SessionKeys.USER_ID) instanceof Long id) {
+            return id;
+        }
+        throw new AssertionError("Expected an authenticated user ID in the session");
     }
 
-    private MockHttpServletRequestBuilder withCsrf(MockHttpServletRequestBuilder b, Client c) {
-        return b.session(c.session()).header(SessionKeys.CSRF_HEADER, c.csrf()).contentType(MediaType.APPLICATION_JSON);
+    private @NonNull MockHttpServletRequestBuilder withCsrf(MockHttpServletRequestBuilder b, Client c) {
+        return b.session(c.session()).header(SessionKeys.CSRF_HEADER, c.csrf()).contentType(MediaType.APPLICATION_JSON_VALUE);
     }
 
     protected ResultActions doGet(Client c, String url) throws Exception {
-        return mvc.perform(get(url).session(c.session()));
+        return mvc.perform(get(Objects.requireNonNull(url, "GET URL")).session(c.session()));
     }
 
-    protected ResultActions doPost(Client c, String url, Object body) throws Exception {
+    protected ResultActions doPost(Client c, @NonNull String url, Object body) throws Exception {
         MockHttpServletRequestBuilder b = withCsrf(post(url), c);
-        return mvc.perform(body == null ? b : b.content(json.writeValueAsString(body)));
+        if (body != null) b.content(requestJson(body));
+        return mvc.perform(b);
     }
 
-    protected ResultActions doPut(Client c, String url, Object body) throws Exception {
-        return mvc.perform(withCsrf(put(url), c).content(json.writeValueAsString(body)));
+    protected ResultActions doPut(Client c, @NonNull String url, Object body) throws Exception {
+        return mvc.perform(withCsrf(put(url), c).content(requestJson(body)));
     }
 
-    protected ResultActions doPatch(Client c, String url, Object body) throws Exception {
-        return mvc.perform(withCsrf(patch(url), c).content(json.writeValueAsString(body)));
+    protected ResultActions doPatch(Client c, @NonNull String url, Object body) throws Exception {
+        return mvc.perform(withCsrf(patch(url), c).content(requestJson(body)));
     }
 
-    protected ResultActions doDelete(Client c, String url, Object body) throws Exception {
+    protected ResultActions doDelete(Client c, @NonNull String url, Object body) throws Exception {
         MockHttpServletRequestBuilder b = withCsrf(delete(url), c);
-        return mvc.perform(body == null ? b : b.content(json.writeValueAsString(body)));
+        if (body != null) b.content(requestJson(body));
+        return mvc.perform(b);
+    }
+
+    protected @NonNull ResultMatcher jsonTextContains(String pointer, String expected) {
+        return result -> {
+            JsonNode value = json.readTree(result.getResponse().getContentAsByteArray()).at(pointer);
+            assertThat(value.isTextual()).as("Expected a string at %s", pointer).isTrue();
+            assertThat(value.textValue()).as(pointer).contains(expected);
+        };
     }
 
     protected JsonNode body(ResultActions actions) throws Exception {

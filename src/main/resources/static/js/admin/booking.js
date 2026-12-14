@@ -23,7 +23,7 @@ async function load() {
 
 function render(b) {
   const cancelled = b.status === 'CANCELLED';
-  const canCancel = !cancelled && b.status !== 'EXPIRED' && !b.eventPast;
+  const canCancel = !b.checkedIn && !cancelled && b.status !== 'EXPIRED' && !b.eventPast;
   const refund = b.payments?.find(p => p.kind === 'REFUND' && p.status === 'SUCCEEDED');
   const charged = Boolean(b.paidAt) && Number(b.totalAmount) > 0;
   root.innerHTML = html`
@@ -49,6 +49,7 @@ function render(b) {
             ${refund ? html`<dt>Refund</dt><dd>${formatMoney(refund.amount)}</dd>`
               : html`<dt>Payment</dt><dd>${charged ? 'No refund recorded.' : 'Nothing was charged.'}</dd>`}</dl>`
           : b.status === 'EXPIRED' ? html`<p class="small muted">This hold expired before payment; its tickets were released automatically.</p>`
+          : b.checkedIn ? html`<p class="small muted">A ticket has already been checked in. This booking cannot be cancelled.</p>`
           : canCancel ? html`<p class="small muted">Cancelling releases ${plural(b.quantity, 'ticket')} back to inventory${charged ? ` and refunds ${formatMoney(b.totalAmount)}` : '. Nothing was charged'}.</p>
             <button class="btn btn-danger" type="button" data-cancel>Cancel booking…</button>`
           : html`<p class="small muted">The event has finished, so this booking can no longer be cancelled.</p>`}

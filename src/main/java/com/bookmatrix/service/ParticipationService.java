@@ -66,7 +66,7 @@ public class ParticipationService {
 
     private Event event(Connection c, long id, boolean lock) throws SQLException {
         return (lock ? events.findByIdForUpdate(c,id) : events.findById(c,id))
-                .filter(Event::isPubliclyVisible).orElseThrow(() -> new EventNotFoundException(id));
+                .filter(event -> event.isPubliclyVisible()).orElseThrow(() -> new EventNotFoundException(id));
     }
 
     public void save(long user, long id) {
@@ -111,7 +111,7 @@ public class ParticipationService {
             var list = activity.reviews(c,user,id);
             boolean eligible = user > 0 && e.getDisplayStatus(time.now()) == EventDisplayStatus.COMPLETED
                     && activity.attended(c,user,id);
-            return new Feedback(list.stream().mapToInt(ParticipationDao.Review::rating).average().orElse(0), eligible, list);
+            return new Feedback(list.stream().mapToInt(review -> review.rating()).average().orElse(0), eligible, list);
         });
     }
 

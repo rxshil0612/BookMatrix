@@ -29,7 +29,8 @@ public class BookingDao extends JdbcDao {
             "SELECT b.id, b.booking_ref, b.user_id, b.event_id, b.quantity, b.seat_labels, b.unit_price, b.total_amount, b.status, "
           + "b.request_key, b.booked_at, b.hold_expires_at, b.paid_at, b.cancelled_at, b.cancelled_by, b.cancellation_reason, "
           + "e.title AS event_title, e.starts_at AS event_starts_at, e.ends_at AS event_ends_at, e.status AS event_status, "
-          + "v.name AS venue_name, v.city, u.full_name AS user_name, u.email AS user_email, cu.full_name AS cancelled_by_name "
+          + "v.name AS venue_name, v.city, u.full_name AS user_name, u.email AS user_email, cu.full_name AS cancelled_by_name, "
+          + "EXISTS (SELECT 1 FROM admission_tickets t WHERE t.booking_id=b.id AND t.checked_at IS NOT NULL) AS checked_in "
           + "FROM bookings b JOIN events e ON e.id = b.event_id JOIN venues v ON v.id = e.venue_id "
           + "JOIN users u ON u.id = b.user_id LEFT JOIN users cu ON cu.id = b.cancelled_by";
 
@@ -103,9 +104,20 @@ public class BookingDao extends JdbcDao {
                 + "cancellation_reason = ? WHERE event_id = ? AND status IN ('CONFIRMED', 'PENDING_PAYMENT')", now, cancelledBy, reason, eventId);
     }
 
-    public List<Booking> findActiveUpcomingForUser(Connection conn, long userId, LocalDateTime now) throws SQLException {
-        return queryList(conn, SELECT + " WHERE b.user_id = ? AND b.status IN ('CONFIRMED', 'PENDING_PAYMENT') AND e.starts_at > ?",
+    public List<Booking> findActiveUnfinishedForUser(Connection conn, long userId, LocalDateTime now) throws SQLException {
+        return queryList(conn, SELECT + " WHERE b.user_id = ? AND b.status IN ('CONFIRMED', 'PENDING_PAYMENT') AND e.ends_at > ?",
                 BookingDao::map, userId, now);
+    }
+
+    // Read the latest ticket state after taking the booking lock, even in an older transaction snapshot.
+    public boolean hasAdmissionForUpdate(Connection conn, long bookingId) throws SQLException {
+        return queryOne(conn, "SELECT 1 FROM admission_tickets WHERE booking_id=? AND checked_at IS NOT NULL LIMIT 1 FOR UPDATE",
+                rs -> true, bookingId).isPresent();
+    }
+
+    public void capHoldsAtStart(Connection conn, long eventId, LocalDateTime start) throws SQLException {
+        update(conn, "UPDATE bookings SET hold_expires_at=? WHERE event_id=? AND status='PENDING_PAYMENT' "
+                + "AND hold_expires_at>?", start, eventId, start);
     }
 
     public long countForUser(Connection conn, long userId) throws SQLException {
@@ -165,6 +177,7 @@ public class BookingDao extends JdbcDao {
     static Booking map(ResultSet rs) throws SQLException {
         Booking b = new Booking();
         b.setId(rs.getLong("id"));
+        b.setCheckedIn(rs.getBoolean("checked_in"));
         b.setReference(rs.getString("booking_ref"));
         b.setUserId(rs.getLong("user_id"));
         b.setEventId(rs.getLong("event_id"));

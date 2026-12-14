@@ -35,7 +35,8 @@ public class TicketController {
     @GetMapping("/bookings/{reference}/tickets.pdf")
     public ResponseEntity<byte[]> download(SessionUser user, @PathVariable String reference) throws IOException {
         var batch = service.passes(user,reference);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_PDF_VALUE)
                 .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"BookMatrix-"+batch.booking().getReference()+".pdf\"")
                 .body(TicketRenderer.pdf(batch));
     }

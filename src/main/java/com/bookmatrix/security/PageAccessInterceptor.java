@@ -6,6 +6,7 @@ import com.bookmatrix.model.User;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -31,12 +32,13 @@ public class PageAccessInterceptor implements HandlerInterceptor {
     }
 
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws IOException {
+    public boolean preHandle(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
+                             @NonNull Object handler) throws IOException {
         Optional<User> user = Optional.empty();
         HttpSession session = request.getSession(false);
         if (session != null && session.getAttribute(SessionKeys.USER_ID) instanceof Long id) {
             try {
-                user = db.query(conn -> userDao.findById(conn, id)).filter(User::isActive);
+                user = db.query(conn -> userDao.findById(conn, id)).filter(account -> account.isActive());
             } catch (RuntimeException e) {
                 user = Optional.empty();    // database down: treat as logged out, login page explains
             }

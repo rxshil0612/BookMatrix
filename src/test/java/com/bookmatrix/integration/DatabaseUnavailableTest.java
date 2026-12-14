@@ -8,8 +8,8 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -28,7 +28,7 @@ class DatabaseUnavailableTest {
     void healthReportsDatabaseDown() throws Exception {
         mvc.perform(get("/api/health")).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.data.database").value("DOWN"))
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("3999"))));
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).doesNotContain("3999"));
     }
 
     @Test
@@ -36,7 +36,7 @@ class DatabaseUnavailableTest {
         mvc.perform(get("/api/events").session(new MockHttpSession()))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("DATABASE_UNAVAILABLE"))
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsStringIgnoringCase("jdbc"))));
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).doesNotContainIgnoringCase("jdbc"));
     }
 
     @Test

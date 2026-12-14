@@ -37,17 +37,17 @@
   height: 96px;
   border-radius: 6px;
   overflow: hidden;
-  background: #f8f8fb;
+  background: #faf9f8;
   box-shadow: inset 0 0 0 1px #808ca428;
 }
-.theme-preview.dark { background: #19172a; }
-.theme-preview.system { background: linear-gradient(90deg, #f8f8fb 50%, #19172a 50%); }
+.theme-preview.dark { background: #131112; }
+.theme-preview.system { background: linear-gradient(90deg, #faf9f8 50%, #131112 50%); }
 .theme-preview::before {
   content: "";
   display: block;
   height: 52px;
   margin-top: 15px;
-  background: linear-gradient(90deg, #191129 10%, transparent 80%),
+  background: linear-gradient(90deg, #1c1417 10%, transparent 80%),
     url('/images/events/photos/monsoon-strings.jpg') center 40% / cover;
 }
 .theme-preview::after {
@@ -56,9 +56,9 @@
   width: 25%;
   height: 12px;
   margin: 8px 0 0 8%;
-  background: #94a3b855;
+  background: #91848955;
   border-radius: 3px;
-  box-shadow: 30px -55px 0 -4px #fff, 0 -37px 0 -2px #d3ff77, 4.6em 0 #94a3b855, 9.2em 0 #94a3b855;
+  box-shadow: 30px -55px 0 -4px #fff, 0 -37px 0 -2px var(--spotlight-action), 4.6em 0 #91848955, 9.2em 0 #91848955;
 }
 .setting-row {
   display: flex;
@@ -79,7 +79,7 @@
   height: 26px;
   margin: 0;
   border-radius: 20px;
-  background: #758198;
+  background: #746970;
   padding: 3px;
   cursor: pointer;
 }
@@ -110,7 +110,7 @@
   .theme-options input { margin-left: 1px; width: 14px; height: 14px; }
   .theme-preview { height: 68px; }
   .theme-preview::before { margin-top: 10px; height: 36px; }
-  .theme-preview::after { margin-top: 5px; box-shadow: 2em 0 #94a3b855, 4em 0 #94a3b855; }
+  .theme-preview::after { margin-top: 5px; box-shadow: 2em 0 #91848955, 4em 0 #91848955; }
   .search-defaults { grid-template-columns: 1fr; }
   .setting-row { flex-wrap: wrap; }
 }

@@ -147,7 +147,7 @@ Open **Admin → Java Lab** and choose a topic to run. The [syllabus guide](docs
 mvn test
 ```
 
-The [test report](docs/TEST_REPORT.md) records 159 Java tests and 37 browser tests passing on 13 December 2026. For Chrome tests, follow the [browser setup instructions](docs/SETUP.md#browser).
+The [test report](docs/TEST_REPORT.md) records 172 Java tests and 41 browser tests passing in the latest verification. For Chrome tests, follow the [browser setup instructions](docs/SETUP.md#browser).
 
 ## Project structure
 

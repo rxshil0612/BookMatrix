@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -99,7 +100,7 @@ public class DatabaseInitializer implements ApplicationRunner {
     }
 
     /** Schema changes after the first release, applied in order. Add new ones to the end. */
-    record Migration(int version, String description, String resource) { }
+    record Migration(int version, String description, @NonNull String resource) { }
 
     static final List<Migration> MIGRATIONS = List.of(
             new Migration(2, "payments and seat selection", "db/migrations/V2__payments_and_seats.sql"),
@@ -144,7 +145,7 @@ public class DatabaseInitializer implements ApplicationRunner {
      * Statement (not PreparedStatement) is fine here because the SQL is fixed text from our
      * own file and never contains user input.
      */
-    static void runScript(Connection conn, String resource) throws IOException, SQLException {
+    static void runScript(Connection conn, @NonNull String resource) throws IOException, SQLException {
         List<String> statements = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         ClassPathResource file = new ClassPathResource(resource);

@@ -1,7 +1,10 @@
 import { $, html, api, formatDateTime, icon, toast, withBusy, plural, errorState } from '../core.js?v=2026112505';
 
 export async function renderWaiting(event, user, panel) {
-  if (!['UPCOMING', 'SOLD_OUT'].includes(event.displayStatus)) return;
+  if (!['UPCOMING', 'SOLD_OUT'].includes(event.displayStatus)) {
+    panel.replaceChildren();
+    return;
+  }
   if (!user) {
     if (event.displayStatus === 'SOLD_OUT') {
       const next = encodeURIComponent(location.pathname + location.search);

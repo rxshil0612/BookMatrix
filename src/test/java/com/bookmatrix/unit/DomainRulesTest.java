@@ -70,7 +70,7 @@ class DomainRulesTest {
     void naturalOrderIsByStartTime() {
         List<Event> events = new ArrayList<>(List.of(event(1, 0, now.plusDays(3)), event(1, 0, now.plusDays(1)), event(1, 0, now.plusDays(2))));
         Collections.sort(events);
-        assertThat(events).extracting(Event::getStartsAt).isSorted();
+        assertThat(events).extracting(event -> event.getStartsAt()).isSorted();
     }
 
     @Test

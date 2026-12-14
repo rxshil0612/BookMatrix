@@ -12,6 +12,7 @@ import com.bookmatrix.db.Database;
 import com.bookmatrix.dto.BookingFilter;
 import com.bookmatrix.dto.Requests;
 import com.bookmatrix.dto.Views.BookingConfirmation;
+import com.bookmatrix.dto.Views.BookingTerms;
 import com.bookmatrix.dto.Views.BookingView;
 import com.bookmatrix.dto.Views.OverdueHoldView;
 import com.bookmatrix.dto.Views.PaymentResult;
@@ -49,10 +50,14 @@ import org.springframework.stereotype.Service;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -124,7 +129,7 @@ public class BookingService {
                 throw new NotFoundException("This event has general admission, so there is no seat map.");
             }
             List<SeatDao.SeatRow> seats = seatDao.seatMap(conn, eventId);
-            List<String> taken = seats.stream().filter(SeatDao.SeatRow::taken).map(SeatDao.SeatRow::label).toList();
+            List<String> taken = seats.stream().filter(seat -> seat.taken()).map(seat -> seat.label()).toList();
             List<String> rows = new ArrayList<>();
             for (int r = 0; r < event.getSeatRows(); r++) {
                 rows.add(String.valueOf((char) ('A' + r)));
@@ -135,6 +140,29 @@ public class BookingService {
     }
 
     // ================================================================== booking (creates the hold)
+
+    public BookingTerms review(SessionUser user, long eventId) {
+        return db.inTransaction(conn -> {
+            Event e = eventDao.findById(conn, eventId).filter(event -> event.isPubliclyVisible())
+                    .orElseThrow(() -> new EventNotFoundException(eventId));
+            return new BookingTerms(e.getTicketPrice(), e.getStartsAt(), time.now(), holdMinutes,
+                    e.getStartsAt().minusHours(cutoffHours), activity.queuedQuantity(conn, user.id(), eventId));
+        });
+    }
+
+    private static String seatLabels(List<SeatLabel> seats) {
+        return seats.isEmpty() ? null : seats.stream().map(seat -> seat.toString()).collect(Collectors.joining(", "));
+    }
+
+    private BookingConfirmation replay(Booking saved, long eventId, int quantity, List<SeatLabel> seats) {
+        if (saved.getEventId() != eventId || saved.getQuantity() != quantity
+                || !Objects.equals(saved.getSeatLabels(), seatLabels(seats))) {
+            throw new ConflictException("BOOKING_REQUEST_CHANGED",
+                    "Your earlier booking was saved with different details. No additional tickets were booked.",
+                    Map.of("reference", saved.getReference()));
+        }
+        return new BookingConfirmation(toView(saved, time.now(), false), "This booking was already created.", true);
+    }
 
     public BookingConfirmation book(SessionUser user, Requests.CreateBooking request) {
         List<SeatLabel> seats = parseSeats(request.seats());
@@ -157,7 +185,6 @@ public class BookingService {
 
         long eventId = request.eventId();                                 // unboxing Long -> long
         int quantity = seats.isEmpty() ? request.quantity() : seats.size();
-        LocalDateTime now = time.now();
 
         try {
             return db.inTransaction(conn -> {
@@ -170,9 +197,20 @@ public class BookingService {
                 // duplicate submit (double click, network retry)? return the booking already made
                 Optional<Booking> previous = bookingDao.findByRequestKey(conn, user.id(), requestKey);
                 if (previous.isPresent()) {
-                    return new BookingConfirmation(toView(previous.get(), now, false), "This booking was already created.", true);
+                    return replay(previous.get(), eventId, quantity, seats);
                 }
 
+                LocalDateTime now = time.now();
+                if (request.reviewedUnitPrice() != null && event.getTicketPrice().compareTo(request.reviewedUnitPrice()) != 0) {
+                    throw new ConflictException("PRICE_CHANGED", "The ticket price changed. Review the new total before confirming.");
+                }
+                if (request.reviewedStartsAt() != null && !request.reviewedStartsAt().equals(event.getStartsAt())) {
+                    throw new ConflictException("START_CHANGED", "The event time changed. Review the new time before confirming.");
+                }
+                if (request.reviewedWaitingQuantity() != null
+                        && request.reviewedWaitingQuantity() != activity.queuedQuantity(conn, user.id(), eventId)) {
+                    throw new ConflictException("WAITLIST_CHANGED", "Your waiting list status changed. Review your booking again.");
+                }
                 Optional<String> blocked = event.getBookingBlockReason(now);
                 if (blocked.isPresent()) {
                     if (event.getDisplayStatus(now) == EventDisplayStatus.SOLD_OUT) {
@@ -196,8 +234,9 @@ public class BookingService {
                 boolean free = saved.getStatus() == BookingStatus.CONFIRMED;
                 activity.leave(conn, user.id(), eventId);
                 String message = free ? ReceiptBuilder.confirmationMessage(saved)
-                        : "Your " + (seats.isEmpty() ? "tickets are" : "seats are") + " held for " + holdMinutes
-                          + " minutes. Complete the payment to confirm.";
+                        : "Your " + (seats.isEmpty() ? "tickets are" : "seats are") + " held until "
+                          + saved.getHoldExpiresAt().format(DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss", Locale.ENGLISH))
+                          + ". Complete the payment to confirm.";
                 return new BookingConfirmation(toView(saved, now, false), message, false);
             });
         } catch (ConflictException e) {
@@ -207,7 +246,7 @@ public class BookingService {
                 throw e;
             }
             return db.query(conn -> bookingDao.findByRequestKey(conn, user.id(), requestKey))
-                    .map(b -> new BookingConfirmation(toView(b, now, false), "This booking was already created.", true))
+                    .map(b -> replay(b, eventId, quantity, seats))
                     .orElseThrow(() -> e);
         }
     }
@@ -231,7 +270,7 @@ public class BookingService {
         booking.setUserId(userId);
         booking.setEventId(eventId);
         booking.setQuantity(quantity);
-        booking.setSeatLabels(seats.isEmpty() ? null : seats.stream().map(SeatLabel::toString).collect(Collectors.joining(", ")));
+        booking.setSeatLabels(seatLabels(seats));
         booking.setUnitPrice(event.getTicketPrice());                   // price frozen at booking time
         booking.setTotalAmount(Booking.calculateTotal(event.getTicketPrice(), quantity));
         booking.setRequestKey(requestKey);
@@ -311,7 +350,7 @@ public class BookingService {
             }
         }
         List<SeatLabel> sorted = new ArrayList<>(unique);
-        sorted.sort(Comparator.comparing(SeatLabel::row).thenComparingInt(SeatLabel::number));
+        sorted.sort(SeatLabel.ROW_ORDER);
         return sorted;
     }
 
@@ -334,9 +373,9 @@ public class BookingService {
     }
 
     private List<String> takenAmong(Connection conn, long eventId, List<SeatLabel> wanted) throws SQLException {
-        Set<String> taken = seatDao.seatMap(conn, eventId).stream().filter(SeatDao.SeatRow::taken)
-                .map(SeatDao.SeatRow::label).collect(Collectors.toSet());
-        return wanted.stream().map(SeatLabel::toString).filter(taken::contains).toList();
+        Set<String> taken = seatDao.seatMap(conn, eventId).stream().filter(seat -> seat.taken())
+                .map(seat -> seat.label()).collect(Collectors.toSet());
+        return wanted.stream().map(seat -> seat.toString()).filter(taken::contains).toList();
     }
 
     /** Booking references are random; on the (very unlikely) clash we simply try a new one. */
@@ -575,7 +614,8 @@ public class BookingService {
      * transaction on a locked/known booking. Status flips only once (guarded UPDATE), then the
      * tickets and seats go back, and a paid booking gets exactly one REFUND row.
      */
-    boolean cancelLocked(Connection conn, Booking booking, long actorId, String reason, LocalDateTime now) throws SQLException {
+    private boolean cancelLocked(Connection conn, Booking booking, long actorId, String reason, LocalDateTime now) throws SQLException {
+        ensureUnused(conn, booking);
         boolean wasPaid = booking.getStatus() == BookingStatus.CONFIRMED;
         if (bookingDao.markCancelled(conn, booking.getId(), actorId, TextUtils.truncate(reason, 255), now) != 1) {
             return false;
@@ -603,15 +643,27 @@ public class BookingService {
         seatDao.releaseForBooking(conn, booking.getId());
     }
 
+    private void ensureUnused(Connection conn, Booking booking) throws SQLException {
+        if (booking.getStatus() == BookingStatus.CONFIRMED && bookingDao.hasAdmissionForUpdate(conn, booking.getId())) {
+            throw new ConflictException("ALREADY_CHECKED_IN",
+                    "A ticket has already been checked in. This booking cannot be cancelled. "
+                    + "To close your account, wait until the event ends.");
+        }
+    }
+
     /** Used when an account is closed: cancels every upcoming active booking of that user. */
     int cancelUpcomingForUser(Connection conn, long userId, long actorId, String reason, LocalDateTime now) throws SQLException {
         int cancelled = 0;
         activity.removeQueuedForUser(conn, userId);
-        List<Booking> upcoming = bookingDao.findActiveUpcomingForUser(conn, userId, now).stream()
-                .sorted(Comparator.comparingLong(Booking::getEventId)).toList();
-        for (Booking candidate : upcoming) {
+        List<Booking> unfinished = bookingDao.findActiveUnfinishedForUser(conn, userId, now).stream()
+                .sorted(Comparator.comparingLong(booking -> booking.getEventId())).toList();
+        for (Booking candidate : unfinished) {
             eventDao.findByIdForUpdate(conn, candidate.getEventId()).orElseThrow();
             Booking booking = bookingDao.findByReferenceForUpdate(conn, candidate.getReference()).orElseThrow();
+            if (!now.isBefore(booking.getEventStartsAt())) {
+                ensureUnused(conn, booking);
+                continue;
+            }
             if (cancelLocked(conn, booking, actorId, reason, now)) {
                 cancelled++;
             }

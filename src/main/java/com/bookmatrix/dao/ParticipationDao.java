@@ -113,6 +113,11 @@ public class ParticipationDao extends JdbcDao {
         update(c, "DELETE FROM waitlist WHERE user_id=? AND booking_id IS NULL", user);
     }
 
+    public int queuedQuantity(Connection c, long user, long event) throws SQLException {
+        return queryOne(c, "SELECT quantity FROM waitlist WHERE user_id=? AND event_id=? AND booking_id IS NULL",
+                rs -> rs.getInt(1), user, event).orElse(0);
+    }
+
     public int leave(Connection c, long user, long event) throws SQLException {
         return update(c, "DELETE FROM waitlist WHERE user_id=? AND event_id=? AND booking_id IS NULL", user, event);
     }

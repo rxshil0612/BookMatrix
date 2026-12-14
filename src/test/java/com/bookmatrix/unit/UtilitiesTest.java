@@ -46,7 +46,7 @@ class UtilitiesTest {
     void pageResultIsGeneric() {
         PageResult<String> page = PageResult.of(List.of("a", "bb"), new PageRequest(1, 2), 5);
         assertThat(page.totalPages()).isEqualTo(3);
-        PageResult<Integer> lengths = page.map(String::length);
+        PageResult<Integer> lengths = page.map(title -> title.length());
         assertThat(lengths.items()).containsExactly(1, 2);
         assertThat(PageResult.of(List.of(), new PageRequest(1, 10), 0).totalPages()).isEqualTo(1);
     }

@@ -5,10 +5,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.lang.NonNull;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -42,8 +44,9 @@ public class GlobalExceptionHandler {
         } else {
             log.debug("Request rejected: {} {} -> {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
         }
-        Map<String, String> fields = (ex instanceof ValidationException ve) ? ve.getFieldErrors() : Map.of();
-        return ResponseEntity.status(ex.status()).body(ApiResponse.error(ex.code(), ex.getMessage(), fields));
+        Map<String, String> fields = ex instanceof ValidationException ve ? ve.getFieldErrors()
+                : ex instanceof ConflictException conflict ? conflict.fields() : Map.of();
+        return ResponseEntity.status(ex.status().value()).body(ApiResponse.error(ex.code(), ex.getMessage(), fields));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -83,8 +86,8 @@ public class GlobalExceptionHandler {
         if (request.getRequestURI().startsWith("/api/")) {
             return error(HttpStatus.NOT_FOUND, "NOT_FOUND", "Nothing exists at this address.");
         }
-        String page = new ClassPathResource("static/404.html").getContentAsString(StandardCharsets.UTF_8);
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).contentType(MediaType.TEXT_HTML).body(page);
+        String page = new String(new ClassPathResource("static/404.html").getContentAsByteArray(), StandardCharsets.UTF_8);
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE).body(page);
     }
 
     /** Last line of defence: log the real problem, show a generic message. */
@@ -94,7 +97,7 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Something went wrong on our side. Please try again.");
     }
 
-    private ResponseEntity<ApiResponse<Void>> error(HttpStatus status, String code, String message) {
+    private ResponseEntity<ApiResponse<Void>> error(@NonNull HttpStatus status, String code, String message) {
         return ResponseEntity.status(status).body(ApiResponse.error(code, message, Map.of()));
     }
 }

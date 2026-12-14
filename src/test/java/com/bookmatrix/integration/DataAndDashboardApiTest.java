@@ -17,7 +17,6 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -85,11 +84,11 @@ class DataAndDashboardApiTest extends IntegrationTestBase {
         String url = "/api/admin/data/sample-events.csv";
         doGet(newMember(), url).andExpect(status().isForbidden());
         String sample = doGet(admin, url).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+                .andReturn().getResponse().getContentAsString();
         assertThat(countRows("SELECT COUNT(*) FROM events")).isZero();
         assertThat(upload(admin, "sample.csv", sample).at("/data/imported").asInt()).isEqualTo(14);
         String exported = doGet(admin, "/api/admin/data/events.csv").andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+                .andReturn().getResponse().getContentAsString();
         assertThat(exported).contains("RESERVED,12,15,0,SCHEDULED,false");
         JsonNode retry = upload(admin, "events.csv", exported).at("/data");
         assertThat(retry.at("/skipped").asInt()).isEqualTo(14);
@@ -111,7 +110,7 @@ class DataAndDashboardApiTest extends IntegrationTestBase {
         long id = body(doPost(admin, "/api/admin/events?draft=true", form).andExpect(status().isCreated()))
                 .at("/data/id").asLong();
         String csv = doGet(admin, "/api/admin/data/events.csv").andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+                .andReturn().getResponse().getContentAsString();
         assertThat(csv).contains("RESERVED,2,3,0,DRAFT,false");
         doDelete(admin, "/api/admin/events/" + id + "?draft=true", null).andExpect(status().isOk());
 
@@ -143,9 +142,11 @@ class DataAndDashboardApiTest extends IntegrationTestBase {
         Client member = newMember();
         doPost(member, "/api/bookings", Map.of("eventId", id, "quantity", 2)).andExpect(status().isCreated());
         doGet(admin, "/api/admin/data/events.csv").andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"Export, \"\"Quoted\"\"\"")));
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                        .contains("\"Export, \"\"Quoted\"\"\""));
         doGet(admin, "/api/admin/data/bookings.csv").andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.startsWith("reference,status,booked_at")));
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                        .startsWith("reference,status,booked_at"));
     }
 
     @Test
@@ -199,7 +200,7 @@ class DataAndDashboardApiTest extends IntegrationTestBase {
         Client admin = newAdmin();
         doGet(admin, "/api/admin/demos").andExpect(jsonPath("$.data.length()").value(12));
         doPost(admin, "/api/admin/demos/collections/run", null).andExpect(jsonPath("$.data.success").value(true))
-                .andExpect(jsonPath("$.data.output").value(org.hamcrest.Matchers.containsString("PriorityQueue")));
+                .andExpect(jsonTextContains("/data/output", "PriorityQueue"));
         doPost(admin, "/api/admin/demos/nope/run", null).andExpect(status().isNotFound());
     }
 

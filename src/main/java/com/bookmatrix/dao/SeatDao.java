@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /** SQL for event_seats: the physical seats of RESERVED-seating events. */
@@ -83,6 +84,8 @@ public class SeatDao extends JdbcDao {
 
     /** A parsed seat label such as "C12" -> row "C", number 12. */
     public record SeatLabel(String row, int number) {
+        public static final Comparator<SeatLabel> ROW_ORDER = Comparator
+                .comparing((SeatLabel seat) -> seat.row()).thenComparingInt(seat -> seat.number());
 
         public static SeatLabel parse(String label) {
             String t = label == null ? "" : label.trim().toUpperCase();

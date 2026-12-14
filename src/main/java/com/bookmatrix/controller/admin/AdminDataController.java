@@ -9,6 +9,7 @@ import com.bookmatrix.util.ApiResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,7 +29,7 @@ import java.util.List;
 @RequestMapping("/api/admin/data")
 public class AdminDataController {
 
-    private static final MediaType CSV = new MediaType("text", "csv", StandardCharsets.UTF_8);
+    @NonNull private static final MediaType CSV = MediaType.parseMediaType("text/csv;charset=UTF-8");
 
     private final DataTransferService dataService;
 

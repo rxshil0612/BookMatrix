@@ -7,6 +7,7 @@ import com.bookmatrix.exception.InvalidBookingException;
 import com.bookmatrix.model.Role;
 import com.bookmatrix.security.SessionUser;
 import com.bookmatrix.service.BookingService;
+import com.bookmatrix.service.TicketService;
 import com.bookmatrix.support.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,27 @@ class ConcurrencyIntegrationTest extends IntegrationTestBase {
 
     @Autowired
     BookingService bookingService;
+
+    @Autowired
+    TicketService ticketService;
+
+    @Test
+    void checkInAndCancellationCannotBothSucceed() throws Exception {
+        Client buyer = newMember(), staff = newAdmin();
+        SessionUser admin = sessionUser(userId(staff));
+        long id = createEvent("Admission race", now().plusHours(1), 2, "350");
+        String ref = bookAndPay(buyer, id, 2);
+        String token = ticketService.passes(sessionUser(userId(buyer)), ref).tickets().getFirst().token();
+        AtomicInteger rejected = new AtomicInteger();
+        List<Callable<Object>> tasks = List.of(
+                () -> ticketService.verify(admin, id, token, true),
+                () -> bookingService.cancelAsAdmin(admin, ref, new Requests.CancelBooking("Race test")));
+        assertThat(runTogether(tasks, rejected)).isOne();
+        assertThat(rejected.get()).isOne();
+        boolean admitted = countRows("SELECT COUNT(*) FROM admission_tickets WHERE checked_at IS NOT NULL") == 1;
+        assertThat(ticketsSold(id)).isEqualTo(admitted ? 2 : 0);
+        assertThat(countRows("SELECT COUNT(*) FROM payments WHERE kind='REFUND'")).isEqualTo(admitted ? 0 : 1);
+    }
 
     private List<SessionUser> users(int n) {
         List<SessionUser> list = new ArrayList<>();

@@ -29,6 +29,7 @@ public class Booking extends BaseEntity {
     private String cancellationReason;
 
     // joined, read-only information
+    private boolean checkedIn;
     private String eventTitle;
     private LocalDateTime eventStartsAt;
     private LocalDateTime eventEndsAt;
@@ -63,6 +64,9 @@ public class Booking extends BaseEntity {
             return eventStartsAt != null && !now.isBefore(eventStartsAt)
                     ? Optional.of("This event has already started.") : Optional.empty();   // releasing a hold is always fine
         }
+        if (checkedIn) {
+            return Optional.of("A ticket has already been checked in. This booking cannot be cancelled.");
+        }
         if (eventStartsAt != null && !now.isBefore(eventStartsAt.minusHours(cutoffHours))) {
             return Optional.of("Bookings can only be cancelled up to " + cutoffHours
                     + " hours before the event starts.");
@@ -70,9 +74,13 @@ public class Booking extends BaseEntity {
         return Optional.empty();
     }
 
+    public boolean isCheckedIn() { return checkedIn; }
+    public void setCheckedIn(boolean checkedIn) { this.checkedIn = checkedIn; }
+
     /** A pending booking that can still be paid right now. */
     public boolean isPayable(LocalDateTime now) {
-        return status == BookingStatus.PENDING_PAYMENT && holdExpiresAt != null && now.isBefore(holdExpiresAt);
+        return status == BookingStatus.PENDING_PAYMENT && holdExpiresAt != null && now.isBefore(holdExpiresAt)
+                && eventStartsAt != null && now.isBefore(eventStartsAt);
     }
 
     public String getSeatLabels() { return seatLabels; }

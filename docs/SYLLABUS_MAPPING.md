@@ -135,7 +135,7 @@ Viva: `synchronized` protects memory inside **one JVM**. BookMatrix can run as s
 |---|---|---|---|---|
 | Lambda syntax | `service/*` | `db.query(conn -> userDao.findById(conn, id))` | Passes "work" to the transaction helper | Lab `streams` |
 | Functional interfaces | `db/SqlFunction`, `db/RowMapper`, `StreamsDemo.PriceRule`; JDK `Predicate`, `Function`, `Supplier`, `Consumer` | `@FunctionalInterface` | – | Lab `streams` |
-| Method references | `EventService.cities()` → `db.query(venueDao::distinctCities)`; `EventDao::map`; `Event::getCategoryName` | – | – | Lab `streams` |
+| Method references | `EventService.cities()` → `db.query(venueDao::distinctCities)`; `EventDao::map`; `StreamsDemo` uses `firstEvent::getTitle`, `Integer::parseInt` and `ArrayList::new` | – | – | Lab `streams` |
 | Stream sources | `StreamsDemo` | `List.stream`, `Stream.of`, `Arrays.stream`, `IntStream.range`, `Stream.iterate` | – | Lab `streams` |
 | Pipelines, intermediate and terminal operations | `analytics/EventAnalytics` | `filter → sorted → limit → toList` | Dashboard analytics | App: Admin dashboard |
 | Lazy execution | `StreamsDemo` | `peek` prints only after `toList()` | – | Lab `streams` |
@@ -152,7 +152,7 @@ Viva: `synchronized` protects memory inside **one JVM**. BookMatrix can run as s
 |---|---|---|---|
 | Generic classes | `util/ApiResponse<T>`, `util/PageResult<T>`, `demo/GenericsDemo.Box<T>`, `Pair<K,V>` | – | Lab `generics` |
 | Generic methods | `ApiResponse.ok(T)`, `PageResult.of(...)`, `Database.query(SqlFunction<Connection,R>)`, `GenericsDemo.firstOrDefault()`, `EventAnalytics.page()` | `<T>` before the return type | Lab `generics` |
-| Type safety | `GenericsDemo` (raw type → `ClassCastException`) | – | Lab `generics` |
+| Type safety | `GenericsDemo` uses `instanceof String` to read titles safely from a mixed `List<?>` | – | Lab `generics` |
 | Diamond operator | everywhere: `new ArrayList<>()` | – | Lab `generics` |
 | Bounded generics | `UserService.parseEnum(Class<E>, String)` with `<E extends Enum<E>>`; `GenericsDemo.sum(List<T extends Number>)`, `max(<T extends Comparable<? super T>>)` | – | Test `AnalyticsAndGenericsTest` |
 | Wildcards | `PageResult.map(Function<? super T, ? extends R>)`; `GenericsDemo.average(List<? extends Number>)`, `addTicketNumbers(List<? super Integer>)`, `countAll(List<?>)` | – | Lab `generics` |

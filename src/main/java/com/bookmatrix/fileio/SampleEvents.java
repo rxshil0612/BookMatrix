@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /** Shift the entire fixture by whole weeks to preserve weekdays and event durations. */
@@ -27,7 +28,7 @@ final class SampleEvents {
             var rows = records.stream().skip(1).filter(r -> !r.isBlank()).toList();
             LocalDate first = rows.stream()
                     .map(row -> LocalDateTime.parse(row.fields().get(start)).toLocalDate())
-                    .min(LocalDate::compareTo).orElseThrow();
+                    .min(Comparator.naturalOrder()).orElseThrow();
             long weeks = Math.floorDiv(ChronoUnit.DAYS.between(first, today), 7) + 1;
             StringWriter output = new StringWriter();
             CsvWriter.writeRow(output, header);

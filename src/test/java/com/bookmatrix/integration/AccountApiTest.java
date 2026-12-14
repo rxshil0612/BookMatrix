@@ -3,6 +3,7 @@ package com.bookmatrix.integration;
 import com.bookmatrix.model.Role;
 import com.bookmatrix.support.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
+import org.springframework.lang.NonNull;
 import org.springframework.mock.web.MockMultipartFile;
 
 import javax.imageio.ImageIO;
@@ -51,13 +52,13 @@ class AccountApiTest extends IntegrationTestBase {
         doGet(member, "/api/me").andExpect(jsonPath("$.data.hasAvatar").value(false));
     }
 
-    private org.springframework.test.web.servlet.ResultActions uploadPhoto(Client member, MockMultipartFile photo)
+    private org.springframework.test.web.servlet.ResultActions uploadPhoto(Client member, @NonNull MockMultipartFile photo)
             throws Exception {
         return mvc.perform(multipart("/api/me/avatar").file(photo).session(member.session())
                 .header("X-CSRF-Token", member.csrf()));
     }
 
-    private static MockMultipartFile photo(int rgb) throws Exception {
+    private static @NonNull MockMultipartFile photo(int rgb) throws Exception {
         var image = new BufferedImage(40, 24, BufferedImage.TYPE_INT_RGB);
         image.setRGB(20, 12, rgb);
         var bytes = new ByteArrayOutputStream();

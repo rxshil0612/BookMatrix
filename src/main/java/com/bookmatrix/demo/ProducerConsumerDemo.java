@@ -109,8 +109,8 @@ public class ProducerConsumerDemo implements ConceptDemo {
             }, "consumer-" + c);
             consumerThreads.add(t);
         }
-        consumerThreads.forEach(Thread::start);
-        producerThreads.forEach(Thread::start);
+        consumerThreads.forEach(thread -> thread.start());
+        producerThreads.forEach(thread -> thread.start());
         for (Thread t : producerThreads) {
             t.join();
         }

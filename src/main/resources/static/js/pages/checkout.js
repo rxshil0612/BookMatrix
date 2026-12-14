@@ -146,7 +146,7 @@ function render() {
       ${summary(b)}
     </div>`;
 
-  startTimer(new Date(b.holdExpiresAt));
+  startTimer();
   const form = $('#pay-form');
   $$('[data-method]').forEach(btn => btn.addEventListener('click', () => setMethod(btn.dataset.method)));
   $$('[data-fill]').forEach(btn => btn.addEventListener('click', () => {
@@ -206,10 +206,39 @@ function updatePreview() {
   $('[data-cp-exp]').textContent = form.elements.expiry.value || 'MM/YY';
 }
 
-function startTimer(expiresAt) {
+// A reschedule can shorten a hold while this page is open. Keep entered payment details intact.
+let checkingHold = false;
+async function refreshHold() {
+  const current = booking;
+  if (checkingHold || document.hidden || !current?.payable || !$('#hold-timer')) return;
+  checkingHold = true;
+  try {
+    const { data } = await api(`/api/bookings/${ref}`);
+    if (booking !== current || !$('#hold-timer')) return;
+    if (!data.payable) {
+      closePayDialog();
+      booking = data;
+      render();
+    } else if (data.eventStartsAt !== current.eventStartsAt || data.holdExpiresAt !== current.holdExpiresAt) {
+      booking = data;
+      $('.checkout-summary').outerHTML = summary(data);
+      toast('The event time changed. Check your payment deadline.', 'info');
+    }
+  } catch { /* The server checks the deadline again before accepting payment. */ }
+  finally { checkingHold = false; }
+}
+document.addEventListener('visibilitychange', refreshHold);
+window.addEventListener('pageshow', e => { if (e.persisted) refreshHold(); });
+
+function startTimer() {
+  let untilRefresh = 15;
   const el = $('#hold-timer');
   const tick = () => {
-    const ms = expiresAt - Date.now();
+    if (--untilRefresh === 0) {
+      untilRefresh = 15;
+      refreshHold();
+    }
+    const ms = new Date(booking.holdExpiresAt) - Date.now();
     if (ms <= 0) {
       clearInterval(timer);
       closePayDialog();
@@ -218,11 +247,11 @@ function startTimer(expiresAt) {
     }
     const m = Math.floor(ms / 60000);
     const s = Math.floor((ms % 60000) / 1000);
-    el.textContent = `${booking.seatLabels ? 'Seats' : 'Tickets'} held for ${m}:${String(s).padStart(2, '0')}`;
+    el.textContent = `${booking.seatLabels ? 'Seats' : 'Tickets'} held for ${m}:${String(s).padStart(2, '0')} (until ${formatDateTime(booking.holdExpiresAt)})`;
     el.classList.toggle('urgent', ms < 60000);
   };
-  tick();
   timer = setInterval(tick, 1000);
+  tick();
 }
 
 // ------------------------------------------------------------------ client-side checks (the server checks again)
@@ -459,7 +488,7 @@ function renderPaid(b, payment, message) {
 function renderExpired(b, reason) {
   root.innerHTML = html`<div style="margin-top:32px">${emptyState(
     reason ? 'This booking is closed' : 'Your hold has expired',
-    reason || `You didn't complete the payment within 10 minutes, so the ${b.seatLabels ? 'seats were' : 'tickets were'} released for others. Nothing was charged.`,
+    reason || `The payment deadline passed, so the ${b.seatLabels ? 'seats were' : 'tickets were'} released for others. Nothing was charged.`,
     html`<a class="btn" href="/event.html?id=${b.eventId}&v=2026112505">Book again</a> <a class="btn btn-secondary" href="/bookings.html">My bookings</a>`)}</div>`;
 }
 

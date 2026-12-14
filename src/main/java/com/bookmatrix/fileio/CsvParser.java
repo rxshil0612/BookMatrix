@@ -22,7 +22,7 @@ public final class CsvParser {
     /** One parsed record and the line number it started on (for helpful error messages). */
     public record CsvRecord(int lineNumber, List<String> fields) {
         public boolean isBlank() {
-            return fields.stream().allMatch(String::isBlank);
+            return fields.stream().allMatch(field -> field.isBlank());
         }
     }
 

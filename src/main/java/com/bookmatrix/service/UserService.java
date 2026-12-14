@@ -2,7 +2,6 @@ package com.bookmatrix.service;
 
 import com.bookmatrix.dao.AuditLogDao;
 import com.bookmatrix.dao.BookingDao;
-import com.bookmatrix.dao.EventDao;
 import com.bookmatrix.dao.UserDao;
 import com.bookmatrix.db.Database;
 import com.bookmatrix.dto.Requests;
@@ -16,7 +15,6 @@ import com.bookmatrix.exception.UnauthorizedActionException;
 import com.bookmatrix.exception.UserNotFoundException;
 import com.bookmatrix.exception.ValidationException;
 import com.bookmatrix.model.AccountStatus;
-import com.bookmatrix.model.Booking;
 import com.bookmatrix.model.Role;
 import com.bookmatrix.model.User;
 import com.bookmatrix.security.PasswordHasher;
@@ -31,10 +29,7 @@ import com.bookmatrix.validation.Validator;
 import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Locale;
 
 /** Profile management for users, and user management for admins. */
@@ -44,18 +39,16 @@ public class UserService {
     private final Database db;
     private final UserDao userDao;
     private final BookingDao bookingDao;
-    private final EventDao eventDao;
     private final AuditLogDao auditLogDao;
     private final PasswordHasher hasher;
     private final TimeProvider time;
     private final BookingService bookingService;
 
-    public UserService(Database db, UserDao userDao, BookingDao bookingDao, EventDao eventDao,
+    public UserService(Database db, UserDao userDao, BookingDao bookingDao,
                        AuditLogDao auditLogDao, PasswordHasher hasher, TimeProvider time, BookingService bookingService) {
         this.db = db;
         this.userDao = userDao;
         this.bookingDao = bookingDao;
-        this.eventDao = eventDao;
         this.auditLogDao = auditLogDao;
         this.hasher = hasher;
         this.time = time;

@@ -46,13 +46,13 @@ public class AdminBootstrap {
             return;
         }
         BookMatrixProperties.Admin admin = properties.admin();
-        String email = admin == null ? null : TextUtils.normalizeEmail(admin.email());
-        String password = admin == null ? null : admin.password();
-        if (email == null || TextUtils.isBlank(password)) {
+        if (admin == null || TextUtils.isBlank(admin.email()) || TextUtils.isBlank(admin.password())) {
             log.warn("No administrator exists yet. Set BOOKMATRIX_ADMIN_EMAIL and BOOKMATRIX_ADMIN_PASSWORD "
                     + "(e.g. in .env) and restart to create one. See README -> 'First administrator'.");
             return;
         }
+        String email = TextUtils.normalizeEmail(admin.email());
+        String password = admin.password();
         Validator v = new Validator().email("email", email);
         Optional<String> weak = PasswordPolicy.problem(password, email);
         if (!v.isValid() || weak.isPresent()) {

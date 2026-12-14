@@ -63,6 +63,9 @@ public final class Views {
         }
     }
 
+    public record BookingTerms(BigDecimal unitPrice, LocalDateTime startsAt, LocalDateTime serverTime,
+                               int holdMinutes, LocalDateTime cancellationDeadline, int waitingQuantity) { }
+
     public record BookingView(long id, String reference, long eventId, String eventTitle, LocalDateTime eventStartsAt,
                               LocalDateTime eventEndsAt, String eventStatus, String venueName, String city,
                               int quantity, String seatLabels, BigDecimal unitPrice, BigDecimal totalAmount,
@@ -70,7 +73,7 @@ public final class Views {
                               LocalDateTime paidAt, boolean payable, LocalDateTime cancelledAt, String cancelledByName,
                               String cancellationReason, boolean cancellable, String cancellationBlockReason,
                               LocalDateTime cancellationDeadline,
-                              boolean eventPast, Long userId, String userName, String userEmail,
+                              boolean eventPast, boolean checkedIn, Long userId, String userName, String userEmail,
                               List<PaymentView> payments) {
 
         /** forAdmin decides whether the customer's name/email are included. */
@@ -82,7 +85,7 @@ public final class Views {
                     b.getHoldExpiresAt(), b.getPaidAt(), b.isPayable(now), b.getCancelledAt(),
                     b.getCancelledByName(), b.getCancellationReason(), block == null, block,
                     b.getEventStartsAt() == null ? null : b.getEventStartsAt().minusHours(cutoffHours),
-                    b.getEventEndsAt() != null && !now.isBefore(b.getEventEndsAt()),
+                    b.getEventEndsAt() != null && !now.isBefore(b.getEventEndsAt()), b.isCheckedIn(),
                     forAdmin ? b.getUserId() : null, forAdmin ? b.getUserName() : null, forAdmin ? b.getUserEmail() : null,
                     null);
         }
@@ -92,7 +95,7 @@ public final class Views {
             return new BookingView(id, reference, eventId, eventTitle, eventStartsAt, eventEndsAt, eventStatus, venueName, city,
                     quantity, seatLabels, unitPrice, totalAmount, status, bookedAt, holdExpiresAt, paidAt, payable, cancelledAt,
                     cancelledByName, cancellationReason, cancellable, cancellationBlockReason, cancellationDeadline,
-                    eventPast, userId, userName,
+                    eventPast, checkedIn, userId, userName,
                     userEmail, list);
         }
     }
