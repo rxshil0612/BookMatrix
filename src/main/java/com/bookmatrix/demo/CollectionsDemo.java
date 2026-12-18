@@ -58,7 +58,7 @@ public class CollectionsDemo implements ConceptDemo {
         waitlist.addLast("Sara");
         out.println("waitlist = " + waitlist + ", removeFirst() -> " + waitlist.removeFirst());
 
-        section(out, "HashSet - no duplicates (used to detect duplicate CSV rows)");
+        section(out, "HashSet - detecting duplicate email addresses");
         Set<String> emails = new HashSet<>();
         for (String e : List.of("a@x.com", "b@x.com", "a@x.com")) {
             out.println("add(" + e + ") -> " + emails.add(e));

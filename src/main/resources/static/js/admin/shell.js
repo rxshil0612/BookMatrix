@@ -7,8 +7,7 @@ const LINKS = [
   ['users', 'users', '/admin/users.html', 'Users'],
   ['payments', 'credit-card', '/admin/payments.html', 'Payments'],
   ['inventory', 'armchair', '/admin/inventory.html', 'Inventory'],
-  ['data', 'database', '/admin/data.html', 'Import & export'],
-  ['lab', 'flask-conical', '/admin/java-lab.html', 'Java Lab'],
+  ['activity', 'list', '/admin/activity.html', 'Activity log'],
 ];
 
 /** Renders the header + admin sidebar. The server already blocked non-admins (PageAccessInterceptor). */

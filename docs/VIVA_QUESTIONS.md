@@ -62,8 +62,8 @@ Request fields like `Integer quantity` can be `null` (missing), which a primitiv
 `SeatMap` stores a theatre layout as `char[rows][cols]`, with booking, searching for adjacent seats, display and index validation.
 
 ## Collections
-**Q: Why HashSet in the CSV import?**
-To detect duplicate rows quickly: `add()` returns false if the key is already there, in O(1).
+**Q: Why use HashSet in the collections demo?**
+To detect duplicate email addresses quickly: `add()` returns false if the key is already there, in O(1).
 
 **Q: Why LinkedHashMap for validation errors?**
 It keeps insertion order, so errors appear in the same order as the form fields.
@@ -140,7 +140,7 @@ A process is a running program with its own memory; threads run inside a process
 `start()` creates a new thread that then calls `run()`. Calling `run()` directly just runs the method in the current thread.
 
 **Q: What is a race condition? Show one.**
-When the result depends on timing. In `UnsafeCounter`, two threads both see "1 ticket left" and both book it, giving -1 tickets. The Java Lab "race" demo shows this.
+When the result depends on timing. In `UnsafeCounter`, two threads both see "1 ticket left" and both book it, giving -1 tickets. The `race` command-line demo shows this.
 
 **Q: How does `synchronized` fix it?**
 Only one thread at a time can hold the object's intrinsic lock, so the check and the decrement happen together (a critical section).

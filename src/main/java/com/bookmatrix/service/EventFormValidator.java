@@ -14,8 +14,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 
 /**
- * Validation rules for creating/editing an event. Shared by the admin form (EventService)
- * and the CSV import (DataTransferService) so both follow exactly the same rules.
+ * Applies the same validation rules when creating or editing an event.
  */
 @Component
 public class EventFormValidator {

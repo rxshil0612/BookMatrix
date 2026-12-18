@@ -63,15 +63,15 @@ async function load() {
             : html`<p class="muted small">No bookings yet.</p>`}
         </section>
         <section class="card">
-          <div class="spread"><h2>Recent activity</h2><a class="small" href="/admin/data.html">Full log →</a></div>
+          <div class="spread"><h2>Recent activity</h2><a class="small" href="/admin/activity.html">Full log →</a></div>
           ${d.recentActivity.length ? html`<table class="table"><tbody>${d.recentActivity.map(a => html`<tr>
               <td><span class="mono" style="font-size:11px">${a.action}</span><div class="small muted">${a.details || ''}</div></td>
               <td class="small muted">${a.actorName || 'system'}<br>${formatDateTime(a.createdAt)}</td></tr>`)}</tbody></table>`
             : html`<p class="muted small">Nothing yet.</p>`}
         </section>
       </div>
-      ${c.total_events === 0 ? html`<div style="margin-top:24px">${emptyState('No events yet', 'Create your first event, or download and import a sample CSV from the Import & export page.',
-          html`<div class="row" style="justify-content:center"><a class="btn" href="/admin/event-form.html">New event</a><a class="btn btn-secondary" href="/admin/data.html">Import CSV</a></div>`)}</div>` : ''}`;
+      ${c.total_events === 0 ? html`<div style="margin-top:24px">${emptyState('No events yet', 'Create your first event to start taking bookings.',
+          html`<div class="row" style="justify-content:center"><a class="btn" href="/admin/event-form.html">New event</a></div>`)}</div>` : ''}`;
   } catch (err) {
     $('#generated').textContent = '';
     $('#dashboard').innerHTML = errorState(err);

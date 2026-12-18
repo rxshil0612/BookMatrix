@@ -134,25 +134,16 @@ test('admin journey: dashboard → event CRUD → users → bookings → invento
     expect(pub.status()).toBe(404);
   });
 
-  await test.step('data page: export links and activity log', async () => {
-    await page.click('.admin-side >> text=Import & export');
+  await test.step('open the activity log from the dashboard', async () => {
+    await page.goto('/admin/index.html');
+    await expect(page.getByRole('link', { name: 'Import & export', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Java Lab', exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: /Full log/ }).click();
+    await expect(page.getByRole('heading', { name: 'Activity log' })).toBeVisible();
     await expect(page.locator('#activity tbody tr').first()).toBeVisible();
-    const csv = await page.request.get('/api/admin/data/events.csv');
-    expect(await csv.text()).toContain(title);
-    await shot(page, '16-admin-data');
-  });
-
-  await test.step('java lab runs a demo', async () => {
-    await page.click('.admin-side >> text=Java Lab');
-    await page.fill('#demo-search', 'JDBC');
-    await expect(page.locator('[data-demo="jdbc"]')).toBeVisible();
-    await expect(page.locator('[data-demo="race"]')).toHaveCount(0);
-    await page.fill('#demo-search', '');
-    await page.click('[data-demo="race"]');
-    await expect(page.locator('#console')).toContainText('OVERSOLD', { timeout: 20000 });
-    await expect(page.locator('#console')).toContainText('synchronized method');
-    await expect(page.locator('#copy-demo')).toBeEnabled();
-    await shot(page, '17-admin-java-lab');
+    expect((await page.request.get('/api/admin/data/events.csv')).status()).toBe(404);
+    expect((await page.request.get('/api/admin/demos')).status()).toBe(404);
+    await shot(page, '16-admin-activity');
   });
 
   await test.step('20 a normal user cannot reach the admin area', async () => {

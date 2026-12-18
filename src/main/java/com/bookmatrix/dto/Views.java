@@ -152,15 +152,5 @@ public final class Views {
                             Map<String, Long> ticketsByCategory, List<BookingView> recentBookings,
                             List<AuditView> recentActivity, int inconsistentEvents, LocalDateTime generatedAt) { }
 
-    public record ImportRowError(int line, String message) { }
 
-    public record ImportReport(int rowsRead, int imported, int skipped, List<ImportRowError> errors) { }
-
-    public record BackupFile(String name, long bytes) { }
-
-    public record BackupReport(String folder, List<BackupFile> files, LocalDateTime createdAt) { }
-
-    public record DemoInfo(String name, String title, String topics) { }
-
-    public record DemoOutput(String name, String title, String output, long millis, boolean success) { }
 }

@@ -27,8 +27,7 @@
 - **Payments** shows successful payments, declined attempts and refunds.
 - **Inventory** shows which tickets are booked, temporarily held or available.
 - **Check-in** lets you scan QR tickets at the entrance and spot repeat scans.
-- **Import & export** lets you load events from a CSV file, download reports and save CSV backups.
-- **Java Lab** lets you run 12 Java demonstrations in the browser.
+- **Activity log** shows recent admin and booking actions.
 
 ## Technology stack
 
@@ -133,9 +132,9 @@ mvn spring-boot:run
 
 Open **[http://localhost:8080](http://localhost:8080)**. The [health page](http://localhost:8080/api/health) should show `UP` for both the website and database.
 
-### Add sample events
+### Create your first event
 
-Sign in as administrator and open **Import & export**. Click **Download sample CSV**, then upload the file you just downloaded. This adds 14 sample events to an empty installation.
+Sign in as administrator and open **Events > New event**. Enter a future start time, price and seating type. Save the event as a draft to preview it, then publish it to make it available to customers.
 
 ### Try a demo payment
 
@@ -153,7 +152,7 @@ For a test card, enter a future expiry date, any three-digit CVV and the demo OT
 
 ### Java syllabus demonstrations
 
-Open **Admin → Java Lab** and choose a topic to run. The [syllabus guide](docs/SYLLABUS_MAPPING.md) shows where each topic appears in the Java code.
+Run `mvn -q compile exec:java -Dexec.args="files"` to demonstrate file handling. The [syllabus guide](docs/SYLLABUS_MAPPING.md) lists the examples and where they appear in the code.
 
 ## Tests
 
@@ -163,7 +162,7 @@ Open **Admin → Java Lab** and choose a topic to run. The [syllabus guide](docs
 mvn test
 ```
 
-The [test report](docs/TEST_REPORT.md) records Java and browser verification results, including 173 passing Java tests for the venue address update. For Chrome tests, follow the [browser setup instructions](docs/SETUP.md#browser).
+The [test report](docs/TEST_REPORT.md) records Java and browser verification results for the current build. For Chrome tests, follow the [browser setup instructions](docs/SETUP.md#browser).
 
 ## Project structure
 
@@ -173,8 +172,6 @@ The repository root is the folder containing `pom.xml`. This tree shows the vers
 BookMatrix/
 ├── pom.xml                         Maven build and dependencies
 ├── .env.example                    Template for local MySQL and admin settings
-├── data/
-│   └── sample-events.csv           Sample catalogue for CSV import
 ├── docs/
 │   ├── assets/                     README banner
 │   └── screenshots/                Customer and admin screenshots
@@ -190,10 +187,10 @@ BookMatrix/
     │   │   ├── controller/         Customer API and admin/ endpoints
     │   │   ├── dao/                JDBC queries for events, bookings and other records
     │   │   ├── db/                 Connection, transaction and schema helpers
-    │   │   ├── demo/               Java Lab examples
+    │   │   ├── demo/               Command-line Java examples
     │   │   ├── dto/                Request, response and filter types
     │   │   ├── exception/          Application errors and HTTP error handling
-    │   │   ├── fileio/             CSV imports, exports and backups
+    │   │   ├── fileio/             CSV helpers for Java demonstrations
     │   │   ├── model/              Event, booking, user and payment models
     │   │   ├── payment/            Demo card and UPI gateway
     │   │   ├── security/           Session, CSRF, password and access checks
@@ -253,4 +250,3 @@ Customer HTML pages sit directly under `src/main/resources/static/`. The local `
 | Port 8080 already in use | Set `PORT=8081` in `.env`, restart and open `http://localhost:8081`. |
 | Integration tests fail with "must only ever run against a *_test database" | `TEST_DB_URL` must point at a database whose name ends with `_test`. |
 | Playwright cannot find Chrome | Install Google Chrome, or run `npx playwright install chromium` and then set `PW_CHANNEL` to `chromium` before running the suite. |
-| CSV import says "not valid UTF-8" | In Excel use *Save As → CSV UTF-8*. |

@@ -2,7 +2,7 @@
 
 Every topic below points to **real, executable code**. "Demo" tells you how to show it:
 
-- **Lab `name`**: Admin → Java Lab → click the demo, or run `mvn -q compile exec:java -Dexec.args="name"`.
+- **Lab `name`** means run `mvn -q compile exec:java -Dexec.args="name"` from the project folder.
 - **App**: a feature you can click in the running website.
 - **Test**: `mvn test -Dtest=ClassName`.
 
@@ -42,7 +42,7 @@ Paths are relative to `src/main/java/com/bookmatrix/`.
 | Formatting | `util/Money.format()`, `util/ReceiptBuilder.row()` | `String.format("%-18s%28s%n")` | Prices and aligned receipt columns | App: download a receipt | Format specifiers control width, alignment and decimals. |
 | StringBuilder | `util/ReceiptBuilder.receipt()`/`confirmationMessage()`, `util/BookingReferenceGenerator.next()`, `db/DatabaseInitializer.runScript()` | `append`, `insert`, `setLength` | Builds receipts, booking references, SQL statements | App: receipt; Lab `strings` | Mutable and fast for building text in a loop (not thread-safe). |
 | StringBuffer | `demo/StringsDemo` | two threads append to one `StringBuffer` | Always 2000 chars: its methods are synchronized | Lab `strings` | Like StringBuilder but thread-safe (slower). |
-| Wrapper classes | `dto/Requests` (`Integer quantity`, `Long eventId`, `Boolean featured`); `util/PageRequest.of(Integer, Integer)`; `service/EventService.parseInt()` (`Integer.valueOf`); `fileio/CsvWriter.isNumber()` (`Double.parseDouble`); `fileio/DataTransferService.parseBoolean()`; `StringsDemo` | – | Nullable request values; parsing query strings and CSV cells | Lab `strings`; App: `/api/events?minPrice=abc` → 400 | Wrappers let primitives be null and live in collections. Autoboxing converts automatically. |
+| Wrapper classes | `dto/Requests` (`Integer quantity`, `Long eventId`, `Boolean featured`); `util/PageRequest.of(Integer, Integer)`; `service/EventService.parseInt()` (`Integer.valueOf`); `fileio/CsvWriter.isNumber()` (`Double.parseDouble`); `StringsDemo` | – | Nullable request values; parsing query strings and CSV cells | Lab `strings`; App: `/api/events?minPrice=abc` → 400 | Wrappers let primitives be null and live in collections. Autoboxing converts automatically. |
 | Autoboxing / unboxing | `service/BookingService.book()` (`int quantity = request.quantity()`); `db/JdbcDao.nullableLong()` | – | `Integer` ↔ `int` conversions | Lab `strings` | Unboxing a null wrapper throws `NullPointerException`, so we validate first. |
 
 ## 3. Exception handling
@@ -58,7 +58,7 @@ Paths are relative to `src/main/java/com/bookmatrix/`.
 | throws | every DAO method `throws SQLException` | – | Declares the checked exception to callers | – | `throws` in a method signature declares what it may raise. |
 | Propagation | DAO → `SqlFunction` lambda → `Database` → service → controller → `GlobalExceptionHandler` | – | An exception thrown deep down travels up until caught | Lab `exceptions` (`levelA→B→C`) | Uncaught exceptions move up the call stack. |
 | Custom exceptions | `exception/*` (12 classes: `EventNotFoundException`, `BookingNotFoundException`, `InsufficientTicketsException`, `InvalidBookingException`, `UnauthorizedActionException`, `ConflictException`, `ValidationException`, `DatabaseUnavailableException`, …) | `status()`, `code()` | Each maps to an HTTP status and code | Test `ExceptionsTest` | Our own exception classes describe business problems clearly. |
-| try-with-resources | `db/JdbcDao.queryList()`, `db/Database.query()`, `fileio/DataTransferService.writeCsvFile()` | `try (PreparedStatement ps = ...)` | Statements, result sets, connections and files are always closed | Lab `exceptions` (close order) | Resources implementing `AutoCloseable` close automatically, in reverse order. |
+| try-with-resources | `db/JdbcDao.queryList()`, `db/Database.query()`, `demo/FileHandlingDemo.run()` | `try (PreparedStatement ps = ...)` | Statements, result sets, connections and files are always closed | Lab `exceptions` (close order) | Resources implementing `AutoCloseable` close automatically, in reverse order. |
 | Debugging | `exception/GlobalExceptionHandler` logs full stack traces; `ExceptionsDemo` prints trace frames | `log.error(..., ex)` | Server logs show where an error came from; clients get a safe message | Lab `exceptions` | Read the stack trace top-down to find the failing line. |
 
 ## 4. Collections
@@ -67,10 +67,10 @@ Paths are relative to `src/main/java/com/bookmatrix/`.
 |---|---|---|---|---|
 | ArrayList | `db/JdbcDao.queryList()` | `results.add(mapper.map(rs))` | Holds every query result | Lab `collections` |
 | LinkedList | `demo/BookingRequestQueue` (`Queue<…> = new LinkedList<>()`), `CollectionsDemo` (waitlist) | `add`, `poll`, `addFirst` | FIFO queue of booking requests | Lab `collections`, `producer-consumer` |
-| HashSet | `fileio/DataTransferService.importEvents()` | `seenInFile.add(key)` | Detects duplicate CSV rows in O(1) | App: import a CSV with a duplicate row |
+| HashSet | `demo/CollectionsDemo` | `emails.add(value)` | Detects duplicate email addresses | Lab `collections` |
 | LinkedHashSet | `CollectionsDemo` | – | Unique "recently viewed", in order | Lab `collections` |
 | TreeSet | `CollectionsDemo` | – | Sorted unique cities | Lab `collections` |
-| HashMap | `service/EventService.home()` (category counts), `DataTransferService.headerIndex()` (CSV column → index) | `put`, `getOrDefault` | Fast lookups | App: home page category counts |
+| HashMap | `service/EventService.home()` (category counts) | `put`, `getOrDefault` | Fast lookups | App: home page category counts |
 | LinkedHashMap | `validation/Validator.errors`, `dao/StatsDao.fixedTotals()` | `putIfAbsent` | Field errors keep form order; dashboard metrics keep order | App: submit an empty registration form |
 | TreeMap | `analytics/EventAnalytics.confirmedByCategory()` | `groupingBy(..., TreeMap::new, ...)` | Confirmed tickets per category, sorted A→Z | App: Admin dashboard |
 | Queue | `demo/BookingRequestQueue` | `put`/`take` | Producer-consumer buffer | Lab `producer-consumer` |
@@ -100,7 +100,7 @@ Viva: List = ordered with duplicates; Set = no duplicates; Map = key→value; Ha
 | Daemon threads, priorities | `ThreadBasicsDemo` | `setDaemon`, `setPriority` | Priority is only a hint | Lab `threads` |
 | Race condition | `demo/TicketCounters.UnsafeCounter`, `RaceConditionDemo.race()` | `tryBook()` | Two users, one ticket → both succeed → **oversold** | Lab `race`; Test `ConcurrencyDemoTest.unsafeCounterOversellsUnderARace` |
 | Critical section, synchronized block, intrinsic lock | `TicketCounters.SynchronizedBlockCounter` | `synchronized (lock) { ... }` | Only the check-and-decrement is locked | Lab `race` |
-| synchronized method | `TicketCounters.SynchronizedMethodCounter.tryBook()`; also `db/DatabaseInitializer.tryInitialize()`, `demo/DemoCatalog.run()` | `synchronized` | Whole method guarded by `this` | Lab `race` |
+| synchronized method | `TicketCounters.SynchronizedMethodCounter.tryBook()`; also `db/DatabaseInitializer.tryInitialize()` | `synchronized` | Whole method guarded by `this` | Lab `race` |
 | Atomicity | `TicketCounters.AtomicCounter` (`compareAndSet`), `RaceConditionDemo` (`count++` loses updates) | – | 4 threads × 50 000 increments | Lab `race` |
 | Visibility (`volatile`) | `RaceConditionDemo.VolatileFlag`; real use: `DatabaseInitializer.ready` | `volatile boolean` | Other threads see the latest value | Lab `race` |
 | wait() / notify() / notifyAll(), guarded blocks | `demo/BookingRequestQueue` (`put`, `take`, `close`); `ProducerConsumerDemo` (notify) | `while (cond) wait(); … notifyAll();` | Bounded queue without busy waiting | Lab `producer-consumer` |
@@ -164,12 +164,12 @@ Viva: generics catch type errors at compile time and remove casts. `? extends` =
 
 | Topic | Class | Method | What the code does | Demo |
 |---|---|---|---|---|
-| Byte streams, FileOutputStream, buffered | `fileio/DataTransferService.writeManifest()` | `BufferedOutputStream(FileOutputStream)` | Backup manifest | App: Admin → Import & export → Create backup |
+| Byte streams, FileOutputStream, buffered | `demo/FileHandlingDemo` | `BufferedOutputStream(FileOutputStream)` | Writes a sample binary file | Lab `files` |
 | FileInputStream | `demo/FileHandlingDemo` | buffered byte copy | Copies a binary file | Lab `files` |
-| Character streams, FileWriter, BufferedWriter | `DataTransferService.writeCsvFile()` | `BufferedWriter(FileWriter(file, UTF_8))` | Backup CSV files | App: backup |
+| Character streams, FileWriter, BufferedWriter | `demo/FileHandlingDemo` | `BufferedWriter(FileWriter(file, UTF_8))` | Writes event notes | Lab `files` |
 | FileReader, BufferedReader | `demo/DemoRunner.loadEnv()` (reads `.env`), `db/DatabaseInitializer.runScript()` (reads `schema.sql`), `FileHandlingDemo` | `readLine()` | – | Lab `files` |
 | StreamTokenizer | `FileHandlingDemo` | `nextToken()`, `TT_WORD`, `TT_NUMBER` | Splits an order line into words and numbers | Lab `files` |
-| CSV (commas, quotes, newlines, empty values) | `fileio/CsvParser.parse()`, `fileio/CsvWriter.escape()` | character state machine | RFC 4180 reading and writing | Test `CsvTest`; App: download then import the sample CSV |
-| Collection import / export | `DataTransferService.importEvents()` / `exportEventsCsv()`; `FileHandlingDemo` round trip | – | CSV ⇄ `List<Event>` | App: Import & export |
-| Validation of imported data | `DataTransferService.toEvent()` → `EventFormValidator.validate()` | – | Missing columns, wrong types, invalid rows, duplicates (file and database) | Test `DataAndDashboardApiTest.importValidatesEveryRow` |
+| CSV (commas, quotes, newlines, empty values) | `fileio/CsvParser.parse()`, `fileio/CsvWriter.escape()` | character state machine | RFC 4180 reading and writing | Test `CsvTest` and Lab `files` |
+| Collection import / export | `demo/FileHandlingDemo` | `CsvWriter.writeRow()` and `CsvParser.parse()` | Convert attendee records to CSV and read them back into a list | Lab `files` |
+| CSV validation | `fileio/CsvParser` | `parse()` | Detects invalid quoting and reports the line | `CsvTest` and Lab `files` |
 | Exception-safe resource management | all of the above | try-with-resources; `FileNotFoundException`, `CsvFormatException` | – | Lab `files` |

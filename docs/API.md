@@ -115,7 +115,7 @@ Revenue = sum of `total_amount` over CONFIRMED bookings (a booking counts as pai
 
 `EventForm` = `{title (3-150), description (10-5000), categoryId, venueName, city, venueAddress?, startsAt, endsAt ("2027-01-15T19:30"), ticketPrice (0-1,000,000, ≤2 decimals), capacity (1-100,000), imageUrl? (http(s) or /images/...), featured?}`. The start must be in the future when set or changed, the end must be after the start, and an event lasts at most 30 days.
 
-Drafts use the same required event fields and stay private until publication. Publishing checks the start time again. Draft venue addresses are staged separately and applied to the shared venue record at publication. CSV imports preserve rows marked `DRAFT` in the optional status column.
+Drafts use the same required event fields and stay private until publication. Publishing checks the start time again. Draft venue addresses are staged separately and applied to the shared venue record at publication.
 
 When editing a published event, send `"venueAddress": ""` to clear the optional address. Omitting the field preserves the saved address. Events with the same venue name and city share that address.
 
@@ -139,19 +139,6 @@ When editing a published event, send `"venueAddress": ""` to clear the optional 
 | GET | `/api/admin/bookings/overdue-holds` | `page`, `size` | `PageResult<OverdueHoldView>` with booking reference, event, ticket quantity, seats and payment deadline | – |
 | GET | `/api/admin/bookings/{ref}` | – | `BookingView` | 404 |
 | POST | `/api/admin/bookings/{ref}/cancel` | `{reason?}` | `BookingView`; allowed before the event ends if no pass has been used | 404, 409 including `ALREADY_CHECKED_IN` |
-
-## Admin: data and Java Lab
-
-| Method | Endpoint | Body | Success | Errors |
-|---|---|---|---|---|
-| GET | `/api/admin/data/sample-events.csv` | - | Upcoming sample schedule, UTF-8 CSV. Downloading does not insert rows. | - |
-| GET | `/api/admin/data/events.csv` | – | `text/csv` download | – |
-| GET | `/api/admin/data/bookings.csv` | – | `text/csv` download | – |
-| POST | `/api/admin/data/import/events` | `multipart/form-data`, field `file` (.csv, UTF-8, ≤1 MB, ≤1000 rows) | `{rowsRead, imported, skipped, errors[{line, message}]}` | 400 empty, wrong extension, malformed, missing columns, header only, not UTF-8; 413 too large |
-| POST | `/api/admin/data/backup` | – | `{folder, files[{name, bytes}], createdAt}` | – |
-| GET | `/api/admin/data/backups` | – | `["backup-20261125-001500", ...]` | – |
-| GET | `/api/admin/demos` | – | `[{name, title, topics}]` | – |
-| POST | `/api/admin/demos/{name}/run` | – | `{name, title, output, millis, success}` | 404 |
 
 ## Example session (curl)
 

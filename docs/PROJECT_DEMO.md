@@ -10,9 +10,8 @@ The current walkthrough below replaces the older slide script PDF for booking ru
 
 1. Follow the [setup guide](SETUP.md) and check that [health](http://localhost:8080/api/health) reports both the app and database as UP.
 2. Use separate browser profiles for an administrator and a member. Only use test accounts. Keep credentials off the projector.
-3. In **Admin → Import & export**, download the sample CSV. On an empty installation, upload it and expect 14 imports. Upload the same file again to demonstrate duplicate handling. Skip this step on a populated shared database.
-4. In **Admin → Events**, create a future Music event called **Campus Quartet** with reserved seating, one row of four seats, ₹250 per ticket, starting at least three days from now. Use a unique venue and a description. Sign in as a member in the other profile.
-5. Note the starting dashboard totals. The changes below assume no other purchases occur during the demo.
+3. In **Admin → Events**, create a future Music event called **Campus Quartet** with reserved seating, one row of four seats, ₹250 per ticket, starting at least three days from now. Use a unique venue and a description. Sign in as a member in the other profile.
+4. Note the starting dashboard totals. The changes below assume no other purchases occur during the demo.
 
 ## Five-minute walkthrough
 
@@ -46,7 +45,7 @@ All Java paths below start at `src/main/java/com/bookmatrix/`.
 - **Concurrency** — `service/BookingService.book` locks the event row. `dao/EventDao.reserveTickets` checks capacity. `dao/SeatDao.reserve` updates only unclaimed seats. A partial claim causes `db/Database.inTransaction` to roll back the booking and counter together.
 - **Polymorphism** — `payment/PaymentGateway` defines the payment contract. `DemoPaymentGateway` implements the classroom simulation. The browser OTP is illustrative.
 - **Streams** — `dao/StatsDao.inventory` separates held from confirmed quantities. `analytics/EventAnalytics.confirmedByCategory` groups the latter into a TreeMap. Explain why the stored allocation counter would overstate actual sales.
-- **File handling** — `fileio/SampleEvents` shifts dates by whole weeks. `DataTransferService` checks column names and uses a HashSet for duplicate rows. `CsvParser` handles descriptions with commas and newlines.
+- **File handling** — Run `mvn -q compile exec:java -Dexec.args="files"` to show how Java writes a CSV and reads it into a collection. `CsvParser` handles quoted commas and newlines.
 
 ## What the team must complete
 

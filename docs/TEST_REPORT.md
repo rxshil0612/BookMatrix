@@ -1,5 +1,11 @@
 # BookMatrix — Test report
 
+## Admin website update on 18 December 2026
+
+The clean build passed **165 Java tests** and **41 Chrome tests** against a disposable MySQL instance. The admin journey verified the Activity log, the removal of both menu entries and the absence of the retired API routes. The Java file-handling demonstration also ran successfully from the command line.
+
+The browser suite creates its own featured event through the Events API. The existing local events and bookings stayed in the development database. Earlier results below document the features available at the time of those runs.
+
 ## Optional venue address fix on 14 December 2026
 
 Maven built successfully and all 173 Java tests passed. The admin browser journey confirmed that clearing the optional venue address saved an empty value and that reopening the editor kept it empty. The Java regression checks that omitting the field preserves the saved address and that a cleared address applies to other events at the same venue.

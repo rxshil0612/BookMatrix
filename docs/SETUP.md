@@ -1,6 +1,6 @@
 # Running BookMatrix locally
 
-[Overview](../README.md) · [Database setup](#installation-and-database-setup) · [Sample events](#sample-events) · [Demo payments](#demo-payments) · [Tests](#tests) · [Troubleshooting](#troubleshooting)
+[Overview](../README.md) · [Database setup](#installation-and-database-setup) · [Create an event](#create-an-event) · [Demo payments](#demo-payments) · [Tests](#tests) · [Troubleshooting](#troubleshooting)
 
 Run the commands from the repository root unless a step specifies another folder.
 
@@ -42,7 +42,7 @@ Start MySQL before running the app. Install the JDK and Maven on your `PATH`. My
    | `DB_USERNAME` / `DB_PASSWORD` | the MySQL user from step 3 |
    | `TEST_DB_URL` | JDBC URL of the test database (must end in `_test`) |
    | `BOOKMATRIX_ADMIN_EMAIL` / `_PASSWORD` / `_NAME` | first administrator (see below) |
-   | `PORT`, `COOKIE_SECURE`, `BACKUP_DIR` | optional |
+   | `PORT`, `COOKIE_SECURE` | optional |
 
 ### First administrator
 
@@ -76,9 +76,9 @@ mvn spring-boot:run
 
 Open [BookMatrix](http://localhost:8080). The [health endpoint](http://localhost:8080/api/health) should report `UP` for both the application and database. To run from a JAR, use `mvn -DskipTests package` followed by `java -jar target/bookmatrix.jar`.
 
-### Sample events
+### Create an event
 
-Sign in as administrator and open **Import & export**. Select **Download sample CSV**, then upload the downloaded file. The download schedules 14 events for future dates. Downloading does not modify MySQL. The source template is `data/sample-events.csv`. The import validates every row, and uploading it twice reports duplicates.
+Sign in as administrator and open **Events > New event**. Enter a future start time. Publish the event to open it for booking, or save a draft and preview it first.
 
 ### Demo payments
 
@@ -101,7 +101,7 @@ mvn -q compile exec:java                                  # list demos
 mvn -q compile exec:java -Dexec.args="all"                # run all 12
 mvn -q compile exec:java -Dexec.args="race producer-consumer jdbc"
 ```
-Or open **Admin → Java Lab** and click a demo. See [docs/SYLLABUS_MAPPING.md](SYLLABUS_MAPPING.md).
+See the [Java syllabus guide](SYLLABUS_MAPPING.md) for available demonstrations.
 
 ---
 
@@ -116,7 +116,7 @@ Run `mvn test` from the repository root. The integration tests erase the content
 The Playwright suite creates users and bookings, then cancels and archives test events. Run it against an isolated instance. Stop any Java tests using the same database before starting.
 
 1. In a **separate checkout**, configure `.env` with `PORT=18082` and set `DB_URL` to the dedicated test database. Supply the administrator credentials for that instance.
-2. Run `mvn spring-boot:run` in that checkout. Open [the test app](http://localhost:18082), sign in as administrator, and [import the sample events](#sample-events).
+2. Run `mvn spring-boot:run` in that checkout. The browser suite will create a featured event through the admin API after it connects.
 3. In a second PowerShell window in the same checkout, run the commands below. The suite reads the admin credentials from that checkout’s `.env`. The screenshot folder keeps test output separate from the published screenshots.
 
 ```powershell
@@ -142,4 +142,3 @@ On macOS or Linux, replace the two `$env:` lines with `export BASE_URL=http://lo
 | Port 8080 already in use | Set `PORT=8081` in `.env`, restart and open `http://localhost:8081`. |
 | Integration tests fail with "must only ever run against a *_test database" | `TEST_DB_URL` must point at a database whose name ends with `_test`. |
 | Playwright cannot find Chrome | Install Google Chrome, or run `npx playwright install chromium` and then set `PW_CHANNEL` to `chromium` before running the suite. |
-| CSV import says "not valid UTF-8" | In Excel use *Save As → CSV UTF-8*. |

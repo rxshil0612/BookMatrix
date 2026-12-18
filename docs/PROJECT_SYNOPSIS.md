@@ -17,7 +17,7 @@ Small venues and organisers often sell tickets by phone, spreadsheets or messagi
 ## 3. Proposed solution
 A web platform with two sides:
 - **Customers** search and filter events, see live availability, book in a few clicks, get a unique booking reference and receipt, and manage or cancel their bookings.
-- **Administrators** create and manage events, control capacity and status, manage users and bookings, import and export data, and watch real statistics.
+- **Administrators** create and manage events, control capacity and status, manage users and bookings, and monitor sales and activity.
 
 Correctness under load is the core requirement. Inventory is protected **inside the database** with transactions, row locks, atomic conditional updates and CHECK constraints, so tickets can never be oversold even when many people book at the same moment.
 
@@ -55,8 +55,8 @@ MySQL stores accounts, the event catalogue, bookings and seats, payment records,
 7. **Admin event management**: save private drafts, preview the event page and seat layout, publish, edit, feature, cancel, archive or delete, and restore archived events.
 8. **Admin users and bookings**: search, details, activate/deactivate, roles, cancellations.
 9. **Inventory monitoring**: capacity, sold, available and a consistency check.
-10. **Data**: CSV import and export, backups, audit log.
-11. **Java Lab**: 12 executable syllabus demonstrations.
+10. **Activity log**: administrative and booking actions.
+11. **Java demonstrations**: 12 command-line examples mapped to the course syllabus.
 12. **Wishlist and participation**: save events, join a waitlist for the required ticket quantity, receive an in-app offer when tickets free up, and claim the offer.
 13. **Admission and feedback**: download PDF tickets, show a QR pass for each ticket, verify and check in as an administrator, and rate or review completed events after check-in.
 
@@ -67,7 +67,7 @@ MySQL stores accounts, the event catalogue, bookings and seats, payment records,
 - Users can view, search and cancel their own bookings (up to 2 hours before the event).
 - Admins can save, preview and publish event drafts, and edit, cancel, archive or delete published events.
 - Admins can manage users (edit, activate/deactivate, change roles) and bookings (view, cancel).
-- Admins can see statistics, inventory, import/export CSV and create backups.
+- Admins can see statistics, inventory and recent activity.
 
 ## 10. Non-functional requirements
 - **Consistency:** no overselling; inventory restored exactly once (proved by concurrency tests).

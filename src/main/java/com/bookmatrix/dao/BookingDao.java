@@ -148,11 +148,6 @@ public class BookingDao extends JdbcDao {
                 + "JOIN venues v ON v.id = e.venue_id JOIN users u ON u.id = b.user_id" + where.toSql(), where.params());
     }
 
-    /** Every booking (for CSV export). */
-    public List<Booking> findAll(Connection conn) throws SQLException {
-        return queryList(conn, SELECT + " ORDER BY b.booked_at, b.id", BookingDao::map);
-    }
-
     private SqlWhere buildWhere(Long userId, Long eventId, String text, BookingFilter filter, LocalDateTime now) {
         SqlWhere where = new SqlWhere();
         if (userId != null) {

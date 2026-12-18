@@ -4,7 +4,7 @@ const { admin, watchConsole, shot, login } = require('./helpers');
 
 const SIZES = { desktop: { width: 1440, height: 900 }, laptop: { width: 1280, height: 800 }, tablet: { width: 820, height: 1180 }, mobile: { width: 390, height: 844 } };
 const PUBLIC = ['/', '/events.html', '/event.html?id=1', '/login.html', '/register.html'];
-const ADMIN = ['/admin/index.html', '/admin/events.html', '/admin/users.html', '/admin/bookings.html', '/admin/inventory.html', '/admin/data.html', '/admin/java-lab.html'];
+const ADMIN = ['/admin/index.html', '/admin/events.html', '/admin/users.html', '/admin/bookings.html', '/admin/inventory.html', '/admin/activity.html'];
 
 async function noOverflow(page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);

@@ -56,7 +56,6 @@ flowchart TD
 | Privilege escalation | Roles are checked on the server for every `/api/admin/**` call. Request records have no `role` field. Admins cannot demote or deactivate themselves or remove the last active admin. |
 | IDOR (reading others' data) | `/api/me` and `/api/bookings` use the session user. Someone else's booking returns 404, the same as a missing one. |
 | Information leaks | Stack traces and SQL errors are logged on the server only. Clients get stable codes and friendly messages. |
-| Spreadsheet formula injection | CSV export prefixes cells starting with `= + - @`. |
 | Open redirect | The login `next` parameter must be a same-site path. |
 
 ## 5. Error format

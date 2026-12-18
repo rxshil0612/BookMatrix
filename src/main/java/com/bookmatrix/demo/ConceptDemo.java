@@ -3,8 +3,7 @@ package com.bookmatrix.demo;
 import java.io.PrintStream;
 
 /**
- * Every syllabus demonstration implements this interface. DemoRunner (command line) and the
- * admin "Java Lab" page treat all demos the same way through this type — that is polymorphism.
+ * Every syllabus demonstration implements this interface. DemoRunner uses it to run each demo.
  */
 public interface ConceptDemo {
 

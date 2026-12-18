@@ -57,7 +57,7 @@ public final class EventAnalytics {
                 Collectors.summingLong(row -> row.confirmedTickets())));
     }
 
-    /** The Java Lab uses example events with no separate booking history. */
+    /** The Streams demo uses example events with no separate booking history. */
     public static Map<String, Integer> ticketsByCategory(List<Event> events) {
         return events.stream()
                 .collect(Collectors.groupingBy(event -> event.getCategoryName(), TreeMap::new,

@@ -16,8 +16,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PermissionsTest extends IntegrationTestBase {
 
     private static final List<String> ADMIN_GETS = List.of("/api/admin/dashboard", "/api/admin/events", "/api/admin/users",
-            "/api/admin/bookings", "/api/admin/inventory", "/api/admin/activity", "/api/admin/data/events.csv",
-            "/api/admin/demos", "/api/admin/payments", "/api/admin/events/1/bookings",
+            "/api/admin/bookings", "/api/admin/inventory", "/api/admin/activity",
+            "/api/admin/payments", "/api/admin/events/1/bookings",
             "/api/admin/bookings/overdue-holds");
 
     @Test
@@ -43,7 +43,6 @@ class PermissionsTest extends IntegrationTestBase {
         doDelete(member, "/api/admin/events/" + event, null).andExpect(status().isForbidden());
         doPost(member, "/api/admin/events/" + event + "/cancel", null).andExpect(status().isForbidden());
         doPut(member, "/api/admin/users/" + userId(member) + "/role", Map.of("role", "ADMIN")).andExpect(status().isForbidden());
-        doPost(member, "/api/admin/data/backup", null).andExpect(status().isForbidden());
     }
 
     @Test
